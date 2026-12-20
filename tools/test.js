@@ -4709,6 +4709,37 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   ок('стили: затемнение body.zen убрано', html.includes('body.zen'), false);
 
+  /* Сборник произведений без страниц (например, Достоевский у Дианы): без NaN/undefined. */
+  const dl = sandbox.emptyData();
+  dl.book.books = [
+    { id: 'dost', title: 'Ф. М. Достоевский', mode: 'list', chapters: [
+      { name: 'Бедные люди' }, { name: 'Двойник' }, { name: 'Белые ночи' },
+      { name: 'Идиот' }, { name: 'Бесы' }, { name: 'Братья Карамазовы' }
+    ]},
+    { id: 'polka', title: 'Полка', mode: 'list', word: 'статья', chapters: [
+      { name: 'Статья 1' }, { name: 'Статья 2' }
+    ]},
+    { id: 'kindle', title: 'Тон', pages: 100, unit: '%' }
+  ];
+  dl.book.activeBook = 'dost';
+  dl.book.entries = [
+    { id: 'de1', bookId: 'dost', date: '2026-11-24', marks: { 'Бедные люди': 'done' } },
+    { id: 'ke1', bookId: 'kindle', date: '2026-11-24', page: 45 }
+  ];
+  t.set('data', dl);
+  const cmDost = t.get('currentMaterial()');
+  ок('сборник произведений: подпись без NaN/undefined', cmDost.sub, '1 из 6 произведений');
+  ок('сборник произведений: процент по произведениям', cmDost.pct, 17);
+  dl.book.activeBook = 'polka';
+  ок('сборник статей: подпись со словом статей', t.get('currentMaterial()').sub, '0 из 2 статей');
+  dl.book.activeBook = 'kindle';
+  ок('книга в процентах: без лишней подписи страниц', t.get('currentMaterial()').sub, '');
+  const libHtml = t.get('libraryUI()');
+  ок('библиотека: у сборника произведений корректная подпись', libHtml.includes('1 из 6 произведений'), true);
+  ок('библиотека: нет NaN или undefined', /NaN|undefined/.test(libHtml), false);
+  const pageHtml = t.get('bookPageUI(data.book.books[0])');
+  ок('страница книги: сборник без NaN/undefined', /NaN|undefined/.test(pageHtml), false);
+
   t.set('profileId', oldProf); t.set('PROFILES', oldProfs); t.set('data', oldData);
 }
 

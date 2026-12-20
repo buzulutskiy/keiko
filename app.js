@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 622";
+const APP_VERSION = "Кэйко 623";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -722,7 +722,7 @@ function bookProgress() {
     page = Math.max(page, e.page || 0);
     for (const sp of e.spans || []) page = Math.max(page, sp.to || 0);
   }
-  return Math.min(page, b.pages);
+  return Math.min(page, b.pages || page);
 }
 
 /* Докуда дошёл в любой книге, не обязательно в открытой: музею нужно знать
@@ -1912,6 +1912,16 @@ function currentMaterial() {
   if (!hasMaterials()) return { icon: "◌", title: "нет материалов", sub: "", pct: 0 };
   if (isBook()) {
     const b = book(), s = bookStats();
+    if (bookMode(b) === "list") {
+      const { всего, мои } = listThings(b);
+      return { icon: "📖", title: b.title, sub: `${мои} из ${всего} ${вещьИз(b, всего)}`, pct: bookPct(b) };
+    }
+    if (впроцентах(b)) {
+      return { icon: "📖", title: b.title, sub: "", pct: s.pct };
+    }
+    if (bookMode(b) === "parts") {
+      return { icon: "📖", title: b.title, sub: `${s.covered} из ${s.pages} стр.`, pct: s.pct };
+    }
     return { icon: "📖", title: b.title, sub: `${s.page} из ${s.pages} стр.`, pct: s.pct };
   }
   if (isWatch()) {
@@ -4630,7 +4640,7 @@ function renderSimpleHome() {
       const obj = item.book;
       const cover = coverSrc(item.bookId, obj.cover || "");
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      const info = `${esc(m.sub || "")} · ${pct}%`;
+      const info = m.sub ? `${esc(m.sub)} · ${pct}%` : `${pct}%`;
       return `<button class="simple-card" type="button" data-simple-item="${i}"><span class="simple-cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<span aria-hidden="true">${m.icon}</span>`}</span><span class="simple-info"><b>${esc(m.title)}</b><small>${info}</small><span class="simple-track"><i style="width:${pct}%"></i></span></span><span aria-hidden="true">›</span></button>`;
     }).join("") : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}</div>`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
@@ -19034,14 +19044,16 @@ function libraryUI() {
     const cov = Math.min(b.pages || 0, bookCovered(b));
     const pct = bookPct(b);
     const когда = bookSpanDates(b);
-    /* У сборника статей ни страниц, ни процента: мера — сами статьи. */
-    const счёт = bookMode(b) === "list" ? listCount(b) : null;
+    /* У сборника произведений или статей нет страниц: мера — сами вещи. */
+    const список = bookMode(b) === "list" ? listThings(b) : null;
     const meta = b.done
       ? `прочитана${когда ? " · " + когда : ""} · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}`
-      : счёт
-        ? `${счёт.прочитано} из ${счёт.всего} статей` + (когда ? " · " + когда : "")
-        : `${pct}% · ${cov} из ${b.pages} стр · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}`
-          + (когда ? " · " + когда : "");
+      : список
+        ? `${список.мои} из ${список.всего} ${вещьИз(b, список.всего)}` + (когда ? " · " + когда : "")
+        : впроцентах(b)
+          ? `${pct}% · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}` + (когда ? " · " + когда : "")
+          : `${pct}% · ${cov} из ${b.pages} стр · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}`
+            + (когда ? " · " + когда : "");
     return row("bk:" + b.id, coverSrc(b.id, b.cover || ""), "📖", b.title, b.author, pct, meta, false, !b.done);
   };
   const bookRows = books.filter(b => !b.done).map(bookRow);
@@ -19109,6 +19121,7 @@ function bookPageUI(b) {
   const cov = Math.min(b.pages || 0, bookCovered(b));
   const pct = bookPct(b);
   const parts = bookParts(b);
+  const список = bookMode(b) === "list" ? listThings(b) : null;
   const notes = ent.filter(e => e.note).length;
   const thoughts = (data.thoughts || []).filter(t => !t.deleted && t.key === b.id).length;
   const first = ent[0] ? fmtDay(ent[0].date) : "—";
@@ -19152,7 +19165,7 @@ function bookPageUI(b) {
       <div class="lib-map">${map}</div>
       <div class="lib-num">
         <div><b>${pct}%</b><span>прочитано</span></div>
-        <div><b>${cov}</b><span>из ${b.pages} стр</span></div>
+        <div><b>${список ? список.мои : cov}</b><span>${список ? `из ${список.всего} ${вещьИз(b, список.всего)}` : впроцентах(b) ? `из ${b.pages}%` : `из ${b.pages} стр`}</span></div>
         <div><b>${days}</b><span>${plural(days, "день", "дня", "дней")}</span></div>
         <div><b>${parts.length}</b><span>${plural(parts.length, "часть", "части", "частей")}</span></div>
       </div>
@@ -19166,9 +19179,18 @@ function bookPageUI(b) {
     </div>
 
     <div class="freeze">
-      <div class="fz-head">📑 <b>Содержание</b> — ${parts.length} ${plural(parts.length, "часть", "части", "частей")}</div>
+      <div class="fz-head">📑 <b>Содержание</b> — ${список ? `${список.всего} ${вещьИз(b, список.всего)}` : `${parts.length} ${plural(parts.length, "часть", "части", "частей")}`}</div>
       <div class="parts">
-        ${parts.map(p => {
+        ${список ? bookList(b).map(p => {
+          const st = lsState(b, p);
+          const k = Math.round(lsShare(b, p) * 100);
+          return `
+            <div class="pt-main ${st === "done" ? "full" : st === "read" || k > 0 ? "part" : ""}" style="cursor:default">
+              <span class="pt-fill" style="width:${k}%"></span>
+              <span class="pt-name">${esc(p.name)}</span>
+              <span class="pt-meta">${st === "done" ? "прочитано" : st === "read" ? "читаю" : k > 0 ? k + "%" : ""}</span>
+            </div>`;
+        }).join("") : parts.map(p => {
           const total = p.to - p.from + 1;
           const n = partCovered(p, spans);
           const k = total ? Math.round(n / total * 100) : 0;
