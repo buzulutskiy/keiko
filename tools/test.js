@@ -4704,6 +4704,8 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('добавление: заголовок Добавить книгу', src.includes('<h3>Добавить книгу</h3>'), true);
   ок('добавление: нет выбора типа материала', src.includes('id="simpleType"'), false);
   ок('настройки: нет переключателя минимализма', src.includes('id="simpleMode"'), false);
+  ок('настройки: нет дублирующего списка книг на главной', src.includes('data-simple-visible'), false);
+  ок('библиотека: управление видимостью на главной остаётся через глазик', t.get('libraryUI()').includes('data-eye="bk:b1"'), true);
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   ок('стили: затемнение body.zen убрано', html.includes('body.zen'), false);
 

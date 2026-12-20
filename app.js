@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 621";
+const APP_VERSION = "Кэйко 622";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4632,7 +4632,7 @@ function renderSimpleHome() {
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
       const info = `${esc(m.sub || "")} · ${pct}%`;
       return `<button class="simple-card" type="button" data-simple-item="${i}"><span class="simple-cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<span aria-hidden="true">${m.icon}</span>`}</span><span class="simple-info"><b>${esc(m.title)}</b><small>${info}</small><span class="simple-track"><i style="width:${pct}%"></i></span></span><span aria-hidden="true">›</span></button>`;
-    }).join("") : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в настройках.</p>'}</div>`;
+    }).join("") : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}</div>`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
   document.querySelectorAll("[data-simple-day]").forEach(el => el.addEventListener("click", () => openSimpleDay(el.dataset.simpleDay)));
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
@@ -18993,8 +18993,7 @@ function resetMaterial(kind, id) {
 /* ── Библиотека: все материалы, у каждого своя страница со всем, что известно ── */
 function libraryUI() {
   useMark("библиотека");
-  const books  = (data.book.books || []).filter(b => !b.archived);
-  const pieces = (data.piano.pieces || []).filter(p => !p.archived);
+  const books = (data.book.books || []).filter(b => !b.archived);
   if (libBook) {
     const [kind, id] = libBook.split(":");
     if (kind === "bk") {
@@ -19010,11 +19009,11 @@ function libraryUI() {
     libBook = null;
   }
 
-  const row = (key, cover, fallback, title, sub, pct, meta, wide) => `
+  const row = (key, cover, fallback, title, sub, pct, meta, wide, canHide = true) => `
     <span class="lib-cell">
-    <button class="lib-eye${matHidden(key) ? " off" : ""}" data-eye="${esc(key)}" type="button"
+    ${canHide ? `<button class="lib-eye${matHidden(key) ? " off" : ""}" data-eye="${esc(key)}" type="button"
       aria-label="${matHidden(key) ? "Вернуть на главную" : "Убрать с главной"}"
-      title="${matHidden(key) ? "не показывается на главной" : "показывается на главной"}">${matHidden(key) ? "🙈" : "👁"}</button>
+      title="${matHidden(key) ? "не показывается на главной" : "показывается на главной"}">${matHidden(key) ? "🙈" : "👁"}</button>` : ""}
     <button class="lib-row" data-lib="${esc(key)}" type="button">
       <span class="lib-cover ${wide ? "wide" : ""}">${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<i>${fallback}</i>`}</span>
       <span class="lib-body">
@@ -19043,45 +19042,10 @@ function libraryUI() {
         ? `${счёт.прочитано} из ${счёт.всего} статей` + (когда ? " · " + когда : "")
         : `${pct}% · ${cov} из ${b.pages} стр · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}`
           + (когда ? " · " + когда : "");
-    return row("bk:" + b.id, coverSrc(b.id, b.cover || ""), "📖", b.title, b.author, pct, meta);
+    return row("bk:" + b.id, coverSrc(b.id, b.cover || ""), "📖", b.title, b.author, pct, meta, false, !b.done);
   };
   const bookRows = books.filter(b => !b.done).map(bookRow);
   const doneBookRows = books.filter(b => b.done).map(bookRow);
-
-  const pieceRows = pieces.map(pc => {
-    const st = withMaterial({ track: "piano", pieceId: pc.id }, pianoStats);
-    const pct = Math.round(shownPct(st) || 0);
-    const ent = pieceEntriesOf(pc.id);
-    return row("pf:" + pc.id, coverSrc(pc.id, pc.cover || ""), "🎹", pc.name, pc.author, pct,
-      `${pct}% · ${pc.bars} ${plural(pc.bars, "такт", "такта", "тактов")} · ${ent.length} ${plural(ent.length, "запись", "записи", "записей")}`);
-  });
-
-  const watchRows = videos().filter(v => !v.archived).slice().reverse().map(v => {
-    const ent = watchEntriesOf(v.id);
-    const last = ent.length ? fmtDay(ent[ent.length - 1].date) : "";
-    return row("wt:" + v.id, watchThumb(v), "🎬", v.title, v.author, v.done ? 100 : 0,
-      v.done ? `посмотрено${last ? " · " + last : ""}` : "в очереди", true);
-  });
-
-  /* Строка на каждый курс: их стало несколько, а список показывал только
-     открытый сейчас — «Аргоса» в библиотеке было просто не найти. Ключ берём
-     тот же, что у ленты, иначе глазик прятал бы не то, что показывает. */
-  const pastelRows = courses().map((c) => {
-    const st = withMaterial({ track: "pastel", courseId: c.id }, pastelStats);
-    const pct = Math.round(st.pct);
-    const key = libKey({ track: "pastel", courseId: c.id });
-    const ck = keyOfCourse(c);
-    /* Уроками больше не меряем: у рисунка мера — ходы, у лекции — минуты. */
-    const дней = new Set(withMaterial({ track: "pastel", courseId: c.id },
-      () => courseEntries().map((e) => e.date))).size;
-    const мера = c.mode === "watch" ? `${st.minutes} из ${st.minutesAll} мин`
-      : (c.lessons || []).length ? `${st.stepsDone} из ${shagov(st.steps)}`
-      : `${дней} ${plural(дней, "день", "дня", "дней")} за листом`;
-    /* У рисунка процента нет — он или идёт, или закончен. */
-    const слева = (c.lessons || []).length || c.mode === "watch"
-      ? `${pct}% · ${мера}` : (c.done ? `закончен · ${мера}` : мера);
-    return row(key, coverSrc(ck, ""), "🎨", c.name, c.author, pct, слева);
-  });
 
   /* Полка переехала сюда из «Достижений»: прочитанное — такая же часть
      библиотеки, как то, что сейчас в работе, и искать его на другом экране
@@ -19802,10 +19766,12 @@ const SETTINGS_SECTIONS = [
   { id: "sync",      icon: "🔄", name: "Синхронизация", hint: () => (cfg.token && cfg.gistId) ? "подключена" : "не подключена" },
   { id: "goal",      icon: "🎯", name: "Цель на неделю", hint: () => `${data.weekGoal} ${plural(data.weekGoal, "день", "дня", "дней")}` },
   { id: "library",   icon: "📚", name: "Библиотека",   hint: () => {
-      const n = simpleMaterials().length;
+      const all = simpleMaterials();
+      const shown = all.filter(i => !matHidden(libKey(i))).length;
       const sh = (data.book.books || []).filter(b => !b.archived && b.done).length
         + shelfItems().filter(a => !a.track || a.track === "book").length;
-      return (n ? `${n} в работе` : "пусто") + (sh ? ` · ${sh} прочитано` : ""); } },
+      const workHint = !all.length ? "пусто" : shown === all.length ? `${all.length} на главной` : `${shown} из ${all.length} на главной`;
+      return workHint + (sh ? ` · ${sh} прочитано` : ""); } },
   { id: "data",      icon: "💾", name: "Данные",        hint: () => "копия и перенос" },
   { id: "about",     icon: "稽", name: "О приложении",  hint: () => APP_VERSION }
 ];
@@ -19819,10 +19785,8 @@ function openSettingsSheet() {   // старое имя оставлено: на
 function renderSettings() {
   if (settingsView) { renderSettingsSection(settingsView); return; }
 
-  const books = simpleMaterials();
   $("#view").innerHTML = `
     <h2 class="set-title">Настройки</h2>
-    ${books.length ? `<h3>Книги на главной</h3>${books.map(item => { const obj = item.book; return `<label class="simple-settings-row"><span>${esc(obj.title || "Книга")}</span><input type="checkbox" data-simple-visible="${esc(libKey(item))}" ${matHidden(libKey(item)) ? "" : "checked"}></label>`; }).join("")}` : ""}
     <div class="set-list">
       ${SETTINGS_SECTIONS.map(sec => `
         <button class="set-row" data-sec="${sec.id}" type="button">
@@ -19833,7 +19797,6 @@ function renderSettings() {
     </div>
     <button class="btn set-back" id="setDone" type="button">Готово</button>`;
 
-  document.querySelectorAll("[data-simple-visible]").forEach(el => el.addEventListener("change", () => matToggle(el.dataset.simpleVisible)));
   document.querySelectorAll("[data-sec]").forEach(b =>
     b.addEventListener("click", () => {
       settingsView = b.dataset.sec;
