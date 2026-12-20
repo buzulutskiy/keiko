@@ -886,22 +886,19 @@ function ок(имя, факт, надо) {
   t.set("data", было.data); t.set("cfg", было.cfg);
 }
 
-/* ── Погружение молчит на карте ──
-   Карта и справочник — оверлей поверх главной, вкладка остаётся «home», и
-   музыка вступала прямо посреди чтения справки. */
+/* ── Погружение и атмосфера убраны: таймер затемнения никогда не заводится ── */
 {
   const было = { gm: t.get("gm"), zen: t.get("zenTimer"),
                  cfg: JSON.parse(JSON.stringify(t.get("cfg"))),
                  data: JSON.parse(JSON.stringify(t.get("data"))) };
-  t.set("data", { active: "piano", piano: { pieces: [{ id: "p", name: "П", bars: 4 }],
-      activePiece: "p", entries: [] },
-    book: { books: [], entries: [] }, pastel: { courses: [], entries: [] },
-    watch: { videos: [], entries: [] } });
+  t.set("data", { active: "book", piano: { pieces: [], activePiece: "", entries: [] },
+    book: { books: [{ id: "b", title: "К", pages: 100 }], activeBook: "b", entries: [] },
+    pastel: { courses: [], entries: [] }, watch: { videos: [], entries: [] } });
   t.set("cfg.sound", true); t.set("cfg.zen", true);
   t.set("zenHold", 0);
   t.set("gm", null);
   t.get("zenArm")();
-  ок("погружение: на главной таймер заводится", !!t.get("zenTimer"), true);
+  ок("погружение: на главной таймер не заводится", !!t.get("zenTimer"), false);
   t.set("gm", { места: [], часть: 0, слой: "" });
   t.get("zenArm")();
   ок("погружение: на карте не заводится", !!t.get("zenTimer"), false);
@@ -4214,16 +4211,16 @@ const сеть = (() => {
   ок("плоские разделы: глава помнит свой раздел", rows.map((x) => x.section.name), ["Собака и кошка", "Собака и кошка", "Сравнительная анатомия"]);
 }
 
-/* ── Возвращённый недельный прогресс ── */
+/* ── Навигация: главная и заметки (плюс Какуля у Дианы) ── */
 {
   const tabs = t.get("visibleTabs");
   const normalize = t.get("normalizeTab");
-  ок("навигация: прогресс доступен", tabs().some((x) => x[0] === "progress"), true);
-  ок("навигация: сохранённый прогресс доступен", normalize("progress"), "progress");
+  ок("навигация: вкладки по умолчанию — главная и заметки", tabs().map((x) => x[0]), ["home", "notes"]);
+  ок("навигация: сохранённый прогресс нормализуется", normalize("progress"), "progress");
   ок("навигация: доступная вкладка остаётся", normalize("notes"), "notes");
 }
 
-/* ── Книга дня ── */
+/* ── Книга дня: рандомайзер чтения убран с главной, но схема данных сохраняется ── */
 {
   const books = [{id: "a"}, {id: "b"}, {id: "c"}, {id: "done", done: true}];
   const setting = {enabled: true, ids: ["a", "b", "c", "done", "missing"], seed: "test", startDay: "2026-09-25", updatedAt: 10};
@@ -4249,7 +4246,7 @@ const сеть = (() => {
   d.book.books = books; d.readingRandom = setting;
   d.hidden = {["bk:" + pick(books, setting, t.get("todayStr()"))]: 1};
   t.set("data", d);
-  ок("книга дня: на ленте ровно одна книга, даже ранее скрытая", sandbox.railItems().filter(i=>i.track === "book").length, 1);
+  ок("книга дня: рандомайзер больше не фильтрует книги", sandbox.railItems().filter(i=>i.track === "book").length, 2);
   ок("книга дня: экспорт и загрузка сохраняют настройки", sandbox.migrate(t.get("exportData()" )).readingRandom, setting);
   t.set("data", old);
 }
@@ -4277,7 +4274,6 @@ const сеть = (() => {
   ок('календарь: порядок занятий по времени', index['2026-10-20'].map(x => x.entry.id), ['b1', 'p1', 'b2']);
   ок('календарь: архивный рисунок сохраняет своё имя', index['2026-10-19'][0].title, 'Рисунок');
   ок('календарь: видео тоже видно', index['2026-10-18'][0].track, 'watch');
-  ок('календарь: вкладка доступна', t.get('visibleTabs')().some(x => x[0] === 'progress'), true);
   t.set('data', before);
 }
 
@@ -4677,14 +4673,41 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   }
 }
 
-/* Минимализм — настройка устройства, другие вкладки остаются в обычном режиме. */
+/* Минималистичный книжный режим по умолчанию: 2 вкладки у Антона, 3 у Дианы. */
 {
-  const old = t.get('cfg.minimal');
-  t.set('cfg.minimal', true);
-  ок('минимализм: две вкладки', t.get('visibleTabs().map(x => x[0])'), ['home', 'notes']);
-  t.set('cfg.minimal', false);
-  ок('обычный режим: путь возвращается', t.get('visibleTabs().some(x => x[0] === "progress")'), true);
-  t.set('cfg.minimal', old);
+  const oldProf = t.get('profileId'), oldProfs = t.get('PROFILES').slice(), oldData = t.get('data');
+  t.set('PROFILES', [{id:'anton', name:'Антон'}, {id:'diana', name:'Диана'}]);
+  t.set('profileId', 'anton');
+  ок('вкладки Антона: главная и заметки', t.get('visibleTabs().map(x => x[0])'), ['home', 'notes']);
+  t.set('profileId', 'diana');
+  ок('вкладки Дианы: главная, заметки и какуля', t.get('visibleTabs().map(x => x[0])'), ['home', 'notes', 'gut']);
+
+  const d = sandbox.emptyData();
+  d.book.books = [{id:'b1', title:'Война и мир', pages:500}, {id:'b2', title:'Прочитана', pages:100, done:true}, {id:'b3', title:'В архиве', pages:100, archived:true}];
+  d.piano.pieces = [{id:'p1', name:'Прелюдия', bars:40}];
+  d.pastel.courses = [{id:'c1', name:'Курс'}];
+  d.watch.videos = [{id:'v1', title:'Видео'}];
+  d.book.entries = [{id:'e1', bookId:'b1', date:'2026-11-24', page:50}];
+  d.piano.entries = [{id:'e2', pieceId:'p1', date:'2026-11-23', mins:30}];
+  t.set('data', d);
+  ок('главная: только активные книги', t.get('simpleMaterials().map(x => x.bookId)'), ['b1']);
+  const bkIndex = t.get('simpleBookWeekIndex')();
+  ок('неделя: только отметки по книгам', Object.keys(bkIndex), ['2026-11-24']);
+
+  const sections = t.get('SETTINGS_SECTIONS.map(s => s.id)');
+  ок('настройки: рандомайзер чтения убран', sections.includes('reading'), false);
+  ок('настройки: атмосфера убрана', sections.includes('look'), false);
+
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  ок('главная: заголовок Мои книги', src.includes('<h1>Мои книги</h1>'), true);
+  ок('главная: нет заголовка Мои материалы', src.includes('<h1>Мои материалы</h1>'), false);
+  ок('добавление: заголовок Добавить книгу', src.includes('<h3>Добавить книгу</h3>'), true);
+  ок('добавление: нет выбора типа материала', src.includes('id="simpleType"'), false);
+  ок('настройки: нет переключателя минимализма', src.includes('id="simpleMode"'), false);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  ок('стили: затемнение body.zen убрано', html.includes('body.zen'), false);
+
+  t.set('profileId', oldProf); t.set('PROFILES', oldProfs); t.set('data', oldData);
 }
 
 /* Неделя: повторные отметки одного вида не создают новые дни или виды. */

@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 620";
+const APP_VERSION = "Кэйко 621";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -42,7 +42,7 @@ const DOW_BY = ["понедельникам", "вторникам", "среда�
 
 /* ── Состояние ── */
 let data = null;
-let cfg = { token: "", gistId: "", lastSync: 0, tab: "home", period: "week", achView: null, shake: false, shakeAsked: false, sound: false, bgPreset: "breath", bgWave: true, zen: true, fixPaste: true };
+let cfg = { token: "", gistId: "", lastSync: 0, tab: "home", period: "week", achView: null, shake: false, shakeAsked: false, sound: false, bgPreset: "breath", bgWave: false, zen: false, fixPaste: true };
 let period = "week";   // week | month — что показываем на «Прогрессе»
 /* На сколько периодов назад отошли от текущего: 0 — эта неделя (или этот
    месяц), −1 — прошлая, и так далее. Вперёд дальше нуля не пускаем: будущего
@@ -1883,7 +1883,7 @@ function pracDayMins() {
 function goalProgress() {
   const from = dateStr(mondayOf(new Date()));
   const days = new Set(
-    [...data.piano.entries, ...data.book.entries, ...data.pastel.entries, ...watchEntries()]
+    (data.book.entries || [])
       .filter(e => !e.deleted && e.date >= from).map(e => e.date)
   ).size;
   const goal = data.weekGoal || 4;
@@ -2026,7 +2026,7 @@ function goalUI() {
   const g = goalProgress();
   return `
     <div class="freeze">
-      <div class="fz-head">🎯 <b>Цель на неделю</b> — сколько дней заниматься чем угодно из трёх</div>
+      <div class="fz-head">🎯 <b>Цель на неделю</b> — сколько дней читать в неделю</div>
       <div class="goal-pick">
         ${[2, 3, 4, 5, 6, 7].map(n =>
           `<button class="gbtn ${g.goal === n ? "on" : ""}" data-goal="${n}" type="button">${n}</button>`).join("")}
@@ -2793,27 +2793,21 @@ function renderInner() {
   railApi = null;
   clearTimeout(railBusyTimer); railBusy = false; pendingRender = null;   // лента пересобирается заново
 
-  if (cfg.minimal === true && !["home", "notes"].includes(tab)) { tab = "home"; cfg.tab = tab; saveCfg(); }
-  document.body.classList.toggle("minimal-mode", cfg.minimal === true);
+  const allowedTabs = gutOn() ? ["home", "notes", "gut"] : ["home", "notes"];
+  if (!allowedTabs.includes(tab)) { tab = "home"; cfg.tab = tab; saveCfg(); }
+  document.body.classList.add("minimal-mode");
   renderSeg();
   renderBanner();
   renderTabbar();
-  // главная всегда влезает в экран, остальные вкладки скроллятся внутри себя
-  $("#view").className = (tab === "home" && !settingsOpen && cfg.minimal !== true ? "fixed" : "scrolls") + (quietRender ? " quiet" : "");
+  $("#view").className = "scrolls" + (quietRender ? " quiet" : "");
   /* Сбой внутри одной вкладки не должен убивать приложение: сбрасываем то, что
      чаще всего протухает при смене профиля, и показываем главную. */
   try {
     if (settingsOpen) renderSettings();
-    else if (tab === "home") cfg.minimal === true ? renderSimpleHome() : renderHome();
-    else if (tab === "progress") renderMaterialPath();
+    else if (tab === "home") renderSimpleHome();
     else if (tab === "notes") renderNotes();
-    else if (tab === "mus") renderMuseum();
-    else if (tab === "diary") { tab = "home"; cfg.tab = "home"; saveCfg(); renderTabbar(); renderHome(); }
-    else if (tab === "wish") renderWishes();
-    // раздел убран, но вкладка могла остаться сохранённой — уводим на главную
-    // профиль сменили — вкладки уже нет, уводим на главную
-    else if (tab === "gut") { if (gutOn()) renderGut(); else { tab = "home"; cfg.tab = "home"; saveCfg(); renderTabbar(); renderHome(); } }
-    else renderAch();
+    else if (tab === "gut") { if (gutOn()) renderGut(); else { tab = "home"; cfg.tab = "home"; saveCfg(); renderTabbar(); renderSimpleHome(); } }
+    else renderSimpleHome();
   } catch (e) {
     console.error("вкладка " + (settingsOpen ? "настройки" : tab) + ":", e);
     try {
@@ -2825,15 +2819,12 @@ function renderInner() {
     settingsOpen = false; achView = null; cfg.achView = null; achTop = "mats";
     tab = "home"; cfg.tab = "home"; saveCfg();
     renderTabbar();
-    $("#view").className = "fixed";
-    renderHome();
+    $("#view").className = "scrolls";
+    renderSimpleHome();
     toast("Экран не открылся — вернул на главную");
   }
   markImages();          // разметить, какие обложки ещё едут
   syncNotesFabs();
-  audioSync();
-  zenArm(true);
-  paintSndBtn();
 
   if (quietRender && box && keepScroll) box.scrollTop = keepScroll;   // не сбрасываем место, где человек читал
 
@@ -2877,19 +2868,9 @@ function renderMusBtn() {
 }
 
 function visibleTabs() {
-  if (cfg.minimal === true) return [["home", ICON("home", "◉"), T("tabHome")], ["notes", ICON("notes", "✎"), T("tabNotes")]];
   return [
-    [ "home", ICON("home", "◉"), T("tabHome")],
-    ["progress", ICON("progress", "▤"), "Мой путь"],
-    /* Дневник спрятан: раздел не прижился. Код и записи остаются — уже
-       написанные дни по-прежнему всплывают в «мысли дня», а вернуть вкладку
-       можно одной строкой. */
+    ["home", ICON("home", "◉"), T("tabHome")],
     ["notes", ICON("notes", "✎"), T("tabNotes")],
-    /* «Достижения» с нижней панели убраны: награды и карточки знаний теперь
-       видно в «Моментах», внутри той сессии, где они открылись, а полку
-       и карту знаний перенесли в Библиотеку. Экран остался — просто без
-       постоянной кнопки. */
-    ["wish", ICON("wish", "✧"), `${T("tabWish")} ${wishOpenCount() || ""}${wishesToday().length ? '<i class="tb-dot"></i>' : ""}`],
     ...(gutOn() ? [["gut", "💩", "Какуля"]] : [])
   ];
 }
@@ -3043,12 +3024,7 @@ function railItems(allBooks = false) {
      а на ленте хочу одну. Если спрятать всё, лента опустела бы и приложению
      нечего было бы показать — тогда прячем ничего. */
   const shown = base.filter((i) => !matHidden(libKey(i)));
-  const visible = shown.length ? shown : base;
-  const chosen = !allBooks && readingChoice(data.book.books, data.readingRandom, todayStr());
-  if (!chosen) return visible;
-  // Явный выбор в рандомайзере важнее прежнего «скрыть с главной».
-  const selected = out.find(i => i.bookId === chosen);
-  return [...visible.filter(i => i.track !== "book"), selected];
+  return shown.length ? shown : base;
 }
 
 /* Ключ материала — тот же, что у строки в библиотеке: «bk:id», «pf:id»,
@@ -3075,8 +3051,6 @@ const hasMaterials = () => railItems().length > 0;
 
 // активным может остаться трек, материалов которого у профиля нет — переставляем на первый доступный
 function normalizeActive() {
-  const chosen = readingChoice(data.book.books, data.readingRandom, todayStr());
-  if (chosen && data.active === "book") data.book.activeBook = chosen;
   const items = railItems();
   if (!items.length) return;
   const ok = items.some(i => i.track === data.active
@@ -3422,61 +3396,8 @@ function audioGuard() {
 /* Что должно звучать прямо сейчас: только главная, только активный материал,
    только если человек включил звук и уже коснулся экрана. */
 function audioSync() {
-  if (!audioGuardTimer) audioGuardTimer = setInterval(audioGuard, 900);
-  if (typeof Howl !== "function") return;          // библиотека не догрузилась — просто тишина
-  /* Музыка не начинается сразу при входе на главную: она вступает, когда
-     человек задержался и интерфейс ушёл. Иначе звук догоняет тебя на бегу. */
-  const want = (cfg.sound && !takeMute && audioUnlocked && zenOn && tab === "home"
-    && !settingsOpen && !document.hidden && hasMaterials()) ? curKey() : "";
-
-  /* Раньше здесь был простой выход при совпадении. Но метка audioNow ставится
-     заранее, ещё до запуска: если быстро уйти с обложки и вернуться, трек успевал
-     остановиться, а метка оставалась — и звук пропадал насовсем. Поэтому сверяем
-     не метку, а то, играет ли он на самом деле. */
-  if (want && want === audioNow) {
-    if (audioStarting) return;                         // запуск уже назначен
-    const h = howls.get(want);
-    if (h && h.playing()) {
-      // вернулись на обложку, пока трек гас: начинаем мелодию сначала —
-      // возвращение к материалу должно звучать как начало, а не как середина
-      if (volNow(h) < AUDIO_VOL * 0.9) {
-        try { h.seek(0); } catch {}
-        fadeVol(h, 0, AUDIO_VOL, FADE_IN);
-      }
-      if (window.waveStart) waveStart();
-      return;
-    }
-  } else {
-    clearTimeout(audioSwitchTimer); audioStarting = false;
-  }
-
-  if (!want) {
-    clearTimeout(audioSwitchTimer); audioStarting = false;
-    audioNow = ""; stopAllExcept(null); return;
-  }
-
-  if (!audioUrls.has(want)) pullAudio(want);
-  const url = audioUrls.get(want);
-  if (!url) { audioNow = ""; stopAllExcept(null); return; }   // звук ещё качается
-
-  audioNow = want;
-  stopAllExcept(want);                             // старое уходит сразу
-  audioStarting = true;
-
-  // новое вводим, только когда человек действительно остановился на этой обложке
-  clearTimeout(audioSwitchTimer);
-  audioSwitchTimer = setTimeout(() => {
-    audioStarting = false;
-    if (audioNow !== want) return;
-    const h = howlFor(want, url);
-    // пауза в howler запоминает место, поэтому перематываем в начало сами
-    if (!h.playing()) { h.volume(0); try { h.seek(0); } catch {} h.play(); }
-    gainFor(h);                        // подключаем регулятор до первого звука
-    fadeVol(h, volNow(h), AUDIO_VOL, FADE_IN);
-    if (window.waveStart) waveStart();
-    zenArm(true);
-    paintSndBtn();
-  }, anyPlaying() ? SETTLE_MS + FADE_OUT * 0.6 : 120);   // гасить нечего — стартуем почти сразу
+  clearTimeout(audioSwitchTimer); audioStarting = false;
+  audioNow = ""; stopAllExcept(null);
 }
 
 /* ══════════ Волны под музыку ══════════
@@ -3786,47 +3707,20 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function zenEnter() {
-  if (zenOn) return;
-  zenOn = true;
-  document.body.classList.add("zen");
-  keepAwake(true);
-  audioSync();                      // вот теперь музыка вступает
-  if (window.waveStart) waveStart();
+  /* Атмосфера и затемнение экрана убраны. */
 }
-function zenExit(manual) {
+function zenExit() {
+  clearTimeout(zenTimer);
+  zenTimer = 0;
+  zenAt = 0;
   if (zenOn) {
     zenOn = false;
     document.body.classList.remove("zen");
     keepAwake(false);
-    /* Тапнул — значит музыка надоела. Гасим сразу и не возвращаемся сами:
-       иначе через десять секунд она заиграла бы снова, поверх нежелания. */
-    if (manual) zenHold = now() + 3 * 60 * 1000;
-    audioSync();
   }
-  zenArm();
 }
-// условия: главная, звук играет, ничего не открыто
-/* keep = «не сбрасывай отсчёт, если он уже идёт». Отсчитываем бездействие
-   человека, а догрузка музыки к этому отношения не имеет: раньше она
-   перезапускала таймер, и вместо десяти секунд выходило под двадцать. */
-function zenArm(keep) {
-  const pending = !!zenTimer;
-  clearTimeout(zenTimer);
-  zenTimer = 0;                       // не только гасим таймер, но и признаём это состоянием
-  /* Карта и справочник — оверлей поверх главной: вкладка при этом остаётся
-     «home», и музыка вступала прямо посреди чтения справки. Читают там молча,
-     как книгу, и фоновое погружение туда не зовут. */
-  const can = cfg.sound && cfg.zen !== false && tab === "home" && !settingsOpen
-    && !document.hidden && hasMaterials() && !sheetOpen() && now() > zenHold
-    && !prac && !gm;
-  if (!can) { if (zenOn) zenExit(); return; }
-  if (keep && pending && zenAt) {
-    const left = Math.max(0, zenAt - now());
-    zenTimer = setTimeout(zenEnter, left);
-    return;
-  }
-  zenAt = now() + ZEN_AFTER;
-  zenTimer = setTimeout(zenEnter, ZEN_AFTER);
+function zenArm() {
+  zenExit();
 }
 const sheetOpen = () => !!document.querySelector(".sheet.show, .sheet-bg.show");
 
@@ -4638,12 +4532,18 @@ const heroSub = (s) => subLine(...heroParts(s), ...paceParts());
 
 
 function simpleMaterials() {
-  return [
-    ...(data.book.books || []).filter(b => !b.archived && !b.done).map(b => ({track:"book", bookId:b.id, book:b})),
-    ...(data.piano.pieces || []).filter(p => !p.archived).map(p => ({track:"piano", pieceId:p.id, piece:p})),
-    ...courses().filter(c => c.name || (c.lessons || []).length).map(c => ({track:"pastel", courseId:c.id, course:c})),
-    ...videos().filter(v => !v.archived && !v.done).map(v => ({track:"watch", videoId:v.id, video:v}))
-  ];
+  return (data.book.books || [])
+    .filter(b => !b.archived && !b.done)
+    .map(b => ({ track: "book", bookId: b.id, book: b }));
+}
+
+function simpleBookWeekIndex() {
+  const full = weeklyProgressIndex(), out = {};
+  for (const [date, items] of Object.entries(full)) {
+    const books = items.filter(item => item.track === "book");
+    if (books.length) out[date] = books;
+  }
+  return out;
 }
 
 /* Разные виды занятий в один день усиливают цвет, но не увеличивают число дней. */
@@ -4660,14 +4560,14 @@ function simpleWeekSummary(today, index, goal) {
 }
 
 function simpleWeekHTML() {
-  const week = simpleWeekSummary(todayStr(), weeklyProgressIndex(), data.weekGoal);
+  const week = simpleWeekSummary(todayStr(), simpleBookWeekIndex(), data.weekGoal);
   const names = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-  const tracks = {book:"чтение", piano:"пианино", pastel:"рисование", watch:"видео"};
+  const tracks = {book:"чтение"};
   return `<section class="simple-week" aria-label="Активность за неделю">
     <div class="simple-week-head"><b>Эта неделя</b><span>${week.active} из ${week.goal} дней${week.extra ? ` · +${week.extra} сверх плана` : ""}</span></div>
     <div class="simple-week-progress" role="progressbar" aria-label="Дни относительно недельной цели" aria-valuemin="0" aria-valuemax="${week.goal}" aria-valuenow="${Math.min(week.active, week.goal)}"><i style="width:${Math.min(100, week.active / week.goal * 100)}%"></i></div>
     <div class="simple-week-days">${week.days.map((day, i) => {
-      const activity = day.tracks.map(track => tracks[track] || "занятие").join(", ");
+      const activity = day.tracks.map(track => tracks[track] || "чтение").join(", ");
       const label = `${names[i]}, ${fmtDay(day.date)}: ${activity || (day.future ? "ещё впереди" : "нет отметок")}`;
       const cls = `simple-day-box${day.tracks.length ? " active" : ""}${day.tracks.length > 1 ? " multiple" : ""}${day.future ? " future" : ""}`;
       return `<div class="simple-day"><span>${names[i]}</span>${day.tracks.length ? `<button class="${cls}" type="button" data-simple-day="${day.date}" aria-label="${esc(label)}. Посмотреть отметки">${day.tracks.length > 1 ? day.tracks.length : ""}</button>` : `<div class="${cls}" role="img" aria-label="${esc(label)}"></div>`}</div>`;
@@ -4712,7 +4612,7 @@ function simpleDayEntryProgress(item) {
 }
 
 function openSimpleDay(date) {
-  const items = weeklyProgressIndex()[date] || [];
+  const items = simpleBookWeekIndex()[date] || [];
   if (!items.length) return;
   const title = new Intl.DateTimeFormat("ru", {day:"numeric", month:"long", weekday:"long"}).format(fromStr(date));
   openSheet(`<h3>${esc(title)}</h3><div class="simple-day-details">${items.map(item => {
@@ -4724,56 +4624,40 @@ function openSimpleDay(date) {
 
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
-  $("#view").innerHTML = `${simpleWeekHTML()}<div class="simple-top"><h1>Мои материалы</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
+  $("#view").innerHTML = `${simpleWeekHTML()}<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
     <div class="simple-list">${items.length ? items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
-      const obj = item.book || item.piece || item.course || item.video;
-      const cover = coverSrc(item.bookId || item.pieceId || item.courseId || item.videoId, obj.cover || "");
+      const obj = item.book;
+      const cover = coverSrc(item.bookId, obj.cover || "");
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      const info = item.track === "piano" ? "Пианино" : `${esc(m.sub || "")} · ${pct}%`;
-      return `<button class="simple-card" type="button" data-simple-item="${i}"><span class="simple-cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<span aria-hidden="true">${m.icon}</span>`}</span><span class="simple-info"><b>${esc(m.title)}</b><small>${info}</small>${item.track === "piano" ? "" : `<span class="simple-track"><i style="width:${pct}%"></i></span>`}</span><span aria-hidden="true">›</span></button>`;
-    }).join("") : '<p class="empty-note">Пока нет материалов на главной. Добавь материал или включи его в настройках.</p>'}</div>`;
+      const info = `${esc(m.sub || "")} · ${pct}%`;
+      return `<button class="simple-card" type="button" data-simple-item="${i}"><span class="simple-cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<span aria-hidden="true">${m.icon}</span>`}</span><span class="simple-info"><b>${esc(m.title)}</b><small>${info}</small><span class="simple-track"><i style="width:${pct}%"></i></span></span><span aria-hidden="true">›</span></button>`;
+    }).join("") : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в настройках.</p>'}</div>`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
   document.querySelectorAll("[data-simple-day]").forEach(el => el.addEventListener("click", () => openSimpleDay(el.dataset.simpleDay)));
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
     const item = items[Number(el.dataset.simpleItem)];
-    data.active = item.track;
-    if (item.bookId) data.book.activeBook = item.bookId;
-    if (item.pieceId) data.piano.activePiece = item.pieceId;
-    if (item.courseId) data.pastel.activeCourse = item.courseId;
-    if (item.videoId) data.watch.activeVideo = item.videoId;
+    data.active = "book";
+    data.book.activeBook = item.bookId;
     selectedDate = todayStr(); syncPickers(); saveData(); schedulePush();
-    if (isPiano()) openSimplePiano();
-    else if (isPastel() && !plainDraw() && lessons().length) openLesson();
-    else openLogSheet();
+    openLogSheet();
   }));
 }
 
 function openSimpleAdd() {
   if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
-  openSheet(`<h3>Добавить материал</h3><div class="add-form">
-    <label>Тип материала<select class="note-input" id="simpleType"><option value="book">Книга</option><option value="piano">Музыкальная пьеса</option></select></label>
+  openSheet(`<h3>Добавить книгу</h3><div class="add-form">
     <label>Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название"></label>
     <label id="simpleCountLabel">Количество страниц<input class="note-input" id="simpleCount" type="number" inputmode="numeric" min="1" max="9999" placeholder="Например, 280"></label>
     </div><div class="sheet-actions"><button class="btn gold" id="simpleSave" type="button">Добавить</button><button class="btn" id="simpleCancel" type="button">Отмена</button></div>`);
-  $("#simpleType").addEventListener("change", e => {
-    const input = $("#simpleCount");
-    $("#simpleCountLabel").firstChild.textContent = e.target.value === "book" ? "Количество страниц" : "Количество тактов";
-    input.placeholder = e.target.value === "book" ? "Например, 280" : "Например, 40";
-  });
   $("#simpleCancel").addEventListener("click", closeSheet);
   $("#simpleSave").addEventListener("click", () => {
     const title = $("#simpleTitle").value.trim(), count = Number($("#simpleCount").value);
-    if (!title || !Number.isInteger(count) || count < 1 || count > 9999) { toast("Укажи название и количество от 1 до 9999"); return; }
+    if (!title || !Number.isInteger(count) || count < 1 || count > 9999) { toast("Укажи название и количество страниц от 1 до 9999"); return; }
     const id = uid();
-    if ($("#simpleType").value === "book") {
-      data.book.books.push({id, title, author:"", volume:"", pages:count, startPage:0, art:"snow", tone:"sea", chapters:[], updatedAt:now()});
-      data.book.activeBook = id; data.active = "book";
-    } else {
-      data.piano.pieces.push({id, name:title, author:"", bars:count, art:"keys", tone:"violet", updatedAt:now()});
-      data.piano.activePiece = id; data.active = "piano";
-    }
+    data.book.books.push({id, title, author:"", volume:"", pages:count, startPage:0, art:"snow", tone:"sea", chapters:[], updatedAt:now()});
+    data.book.activeBook = id; data.active = "book";
     saveData(); schedulePush(); closeSheet(); render();
   });
 }
@@ -8372,7 +8256,7 @@ function dayProgress(track, key, day) {
 /* «Без материала»: мысль не обязана быть о книге или пьесе. Метка отдельная,
    а не пустая строка, — иначе её не отличить от «ещё не выбрано». */
 const NO_MAT = "-";
-const NO_MAT_ITEM = { icon: "✎", title: "Без материала", cover: "", ratio: "" };
+const NO_MAT_ITEM = { icon: "✎", title: "Без книги", cover: "", ratio: "" };
 
 /* ══════════ Дневник: дни ══════════
    Личные записи живут в том же списке, что и мысли, — с пометкой diary.
@@ -8877,17 +8761,8 @@ function renderNotes() {
     return { ach: achAlive(t.key, join(t.awards, live.ach)), arts: join(t.arts, live.arts) };
   };
 
-  if (!hasMaterials()) { renderEmpty("Моментов пока нет", "Они появятся вместе с первым материалом."); return; }
-
-  /* Завершённое из выбора убрано: по досмотренному ролику новых мыслей уже
-     не пишут, а список он засорял. Старые записи по нему остаются на месте —
-     здесь речь только о том, к чему привязать новую.
-     И первым пунктом — ничего: мысль не обязана быть о материале. */
   const allMats = achMaterials();
-  /* Пройденное и спрятанное сюда не попадает: книга дочитана — писать о ней
-     заметку из этого списка незачем, материал убран с главной — тем более.
-     Ролики остаются: мысль о фильме приходит и после того, как он досмотрен. */
-  const mats = allMats.filter(m => (m.track === "watch" || !m.done) && !m.hidden);
+  const mats = allMats.filter(m => m.track === "book" && !m.done && !m.hidden);
   const key = cfg.thoughtKey === NO_MAT ? NO_MAT
     : (cfg.thoughtKey && mats.some(m => keyOf(m) === cfg.thoughtKey)) ? cfg.thoughtKey
     : (mats.some(m => keyOf(m) === currentKey()) ? currentKey() : NO_MAT);
@@ -8940,7 +8815,7 @@ function renderNotes() {
         <span class="th-select">
           <span class="ts-label">${cur.icon} ${esc(cur.title)}</span>
           <span class="ts-arrow">▾</span>
-          <select id="thMat" aria-label="Материал">
+          <select id="thMat" aria-label="Книга">
             <option value="${NO_MAT}" ${key === NO_MAT ? "selected" : ""}>${NO_MAT_ITEM.icon} ${esc(NO_MAT_ITEM.title)}</option>
             ${mats.map(m => `<option value="${esc(keyOf(m))}" ${keyOf(m) === key ? "selected" : ""}>${m.icon} ${esc(m.title)}</option>`).join("")}
           </select>
@@ -19211,7 +19086,7 @@ function libraryUI() {
   /* Полка переехала сюда из «Достижений»: прочитанное — такая же часть
      библиотеки, как то, что сейчас в работе, и искать его на другом экране
      было незачем. */
-  const shelf = shelfItems();
+  const shelf = shelfItems().filter(a => !a.track || a.track === "book");
   const fmtY = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
   const shelfThumb = (a) => {
     const own = [...data.book.books, ...(data.piano.pieces || [])].find(x => "bk_" + x.id === a.id || x.id === a.id);
@@ -19243,7 +19118,7 @@ function libraryUI() {
   /* Две секции вместо шести: что в работе и что пройдено. Деление по трекам
      ничего не давало — книга, пьеса и ролик и так различимы по обложке,
      а шесть заголовков превращали список в лестницу. */
-  const work = [...bookRows, ...pieceRows, ...pastelRows, ...watchRows];
+  const work = [...bookRows];
 
   /* Закрытые книги и полка — это одно и то же: прочитанное. Делить их на
      «Прочитано» и «Архив» значило заставлять вспоминать, написан ли отзыв,
@@ -19291,7 +19166,7 @@ function bookPageUI(b) {
   }).join("");
 
   return `
-    <button class="back" id="libBack" type="button">‹ Все материалы</button>
+    <button class="back" id="libBack" type="button">‹ Все книги</button>
 
     <div class="panel lib-head">
       <div class="lib-cover big">${coverSrc(b.id, b.cover || "")
@@ -19355,7 +19230,7 @@ function watchPageUI(v) {
   const src = watchThumb(v);
 
   return `
-    <button class="back" id="libBack" type="button">‹ Все материалы</button>
+    <button class="back" id="libBack" type="button">‹ Все книги</button>
 
     <div class="panel lib-head">
       <div class="lib-cover big wide">${src ? `<img src="${esc(src)}" alt="">` : `<i>🎬</i>`}</div>
@@ -19445,7 +19320,7 @@ function piecePageUI(pc) {
   }).join("");
 
   return `
-    <button class="back" id="libBack" type="button">‹ Все материалы</button>
+    <button class="back" id="libBack" type="button">‹ Все книги</button>
 
     <div class="panel lib-head">
       <div class="lib-cover big">${coverSrc(pc.id, pc.cover || "")
@@ -19538,7 +19413,7 @@ function pastelPageUI(id) {
   const этапов = new Set(c.lessons.flatMap((l) => (l.steps || []).map((x) => x.g || ""))).size;
 
   return `
-    <button class="back" id="libBack" type="button">‹ Все материалы</button>
+    <button class="back" id="libBack" type="button">‹ Все книги</button>
 
     <div class="panel lib-head">
       <div class="lib-cover big">${(() => {
@@ -19926,14 +19801,11 @@ const SETTINGS_SECTIONS = [
   { id: "profile",   icon: "👤", name: "Профиль",       hint: () => profile().name },
   { id: "sync",      icon: "🔄", name: "Синхронизация", hint: () => (cfg.token && cfg.gistId) ? "подключена" : "не подключена" },
   { id: "goal",      icon: "🎯", name: "Цель на неделю", hint: () => `${data.weekGoal} ${plural(data.weekGoal, "день", "дня", "дней")}` },
-  { id: "reading", icon: "🎲", name: "Рандомайзер чтения", hint: () => data.readingRandom?.enabled ? "книга на каждый день" : "выключен" },
-  { id: "look",      icon: "🎧", name: "Атмосфера",     hint: () => cfg.sound ? "звук включён" : "звук выключен" },
-  /* Материалы, полка и карта знаний собраны в одном месте: раньше они были
-     раскиданы по трём экранам, и «где посмотреть прочитанное» каждый раз
-     приходилось вспоминать. */
   { id: "library",   icon: "📚", name: "Библиотека",   hint: () => {
-      const n = railItems(true).length, sh = shelfItems().length;
-      return (n ? `${n} в работе` : "пусто") + (sh ? ` · ${sh} в архиве` : ""); } },
+      const n = simpleMaterials().length;
+      const sh = (data.book.books || []).filter(b => !b.archived && b.done).length
+        + shelfItems().filter(a => !a.track || a.track === "book").length;
+      return (n ? `${n} в работе` : "пусто") + (sh ? ` · ${sh} прочитано` : ""); } },
   { id: "data",      icon: "💾", name: "Данные",        hint: () => "копия и перенос" },
   { id: "about",     icon: "稽", name: "О приложении",  hint: () => APP_VERSION }
 ];
@@ -19947,10 +19819,10 @@ function openSettingsSheet() {   // старое имя оставлено: на
 function renderSettings() {
   if (settingsView) { renderSettingsSection(settingsView); return; }
 
+  const books = simpleMaterials();
   $("#view").innerHTML = `
     <h2 class="set-title">Настройки</h2>
-    <label class="simple-settings-row"><span>Минималистичный режим</span><input id="simpleMode" type="checkbox" ${cfg.minimal === true ? "checked" : ""}></label>
-    ${cfg.minimal === true ? `<h3>Материалы на главной</h3>${simpleMaterials().map(item => { const obj = item.book || item.piece || item.course || item.video; return `<label class="simple-settings-row"><span>${esc(obj.title || obj.name || "Материал")}</span><input type="checkbox" data-simple-visible="${esc(libKey(item))}" ${matHidden(libKey(item)) ? "" : "checked"}></label>`; }).join("")}` : ""}
+    ${books.length ? `<h3>Книги на главной</h3>${books.map(item => { const obj = item.book; return `<label class="simple-settings-row"><span>${esc(obj.title || "Книга")}</span><input type="checkbox" data-simple-visible="${esc(libKey(item))}" ${matHidden(libKey(item)) ? "" : "checked"}></label>`; }).join("")}` : ""}
     <div class="set-list">
       ${SETTINGS_SECTIONS.map(sec => `
         <button class="set-row" data-sec="${sec.id}" type="button">
@@ -19961,7 +19833,6 @@ function renderSettings() {
     </div>
     <button class="btn set-back" id="setDone" type="button">Готово</button>`;
 
-  $("#simpleMode").addEventListener("change", e => { cfg.minimal = e.target.checked; saveCfg(); render(); });
   document.querySelectorAll("[data-simple-visible]").forEach(el => el.addEventListener("change", () => matToggle(el.dataset.simpleVisible)));
   document.querySelectorAll("[data-sec]").forEach(b =>
     b.addEventListener("click", () => {
@@ -19980,7 +19851,7 @@ function renderSettingsSection(id) {
   if (id === "profile") {
     body = `
       <div class="info-note prof-note">
-        Сейчас: <b>${esc(profile().name)}</b>. У каждого профиля свои материалы и прогресс, гист общий.
+        Сейчас: <b>${esc(profile().name)}</b>. У каждого профиля свои книги и прогресс, гист общий.
         <button class="btn" id="sProfile" type="button">Сменить профиль</button>
       </div>`;
   } else if (id === "sync") {
@@ -19998,15 +19869,8 @@ function renderSettingsSection(id) {
       <input class="note-input" id="sToken" type="password" placeholder="ghp_…" autocomplete="off">
       <div class="sheet-actions"><button class="btn gold" id="sConnect" type="button">Подключить</button></div>`;
   } else if (id === "goal") {
-    body = goalUI() + pianoGoalUI();
-  } else if (id === "reading") {
-    body = readingUI();
-  } else if (id === "look") {
-    body = soundUI() + dailyUI();
+    body = goalUI();
   } else if (id === "library") {
-    /* Каталог уехал в «Данные»: он про обмен файлами, а не про материалы,
-       и сверяется сам при каждой синхронизации. Блок «отправить в архив
-       и начать новое» убран — теперь это кнопка на странице материала. */
     body = libraryUI();
   } else if (id === "data") {
     body = backupUI();
@@ -20043,11 +19907,7 @@ function renderSettingsSection(id) {
   const conn = $("#sConnect");
   if (conn) conn.addEventListener("click", () => connectGitHub($("#sToken").value.trim()));
 
-  bindReadingUI();
   bindGoalUI();
-  bindPianoGoalUI();
-  bindSoundUI();
-  bindDailyUI();
   bindBackupUI();
   bindLibraryUI();
   bindArchiveUI();
@@ -20476,6 +20336,7 @@ function init() {
 function boot() {
   profileId = localStorage.getItem(LS_PROFILE);
   try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS.cfg)) || {}); } catch {}
+  cfg.sound = false; cfg.zen = false; cfg.bgWave = false;
   if (!cfg.token || !cfg.gistId) { renderConnect(); return; }   // пока нет гиста — показывать нечего
   if (!PROFILES.length) profilesFromKeys(cfg.profileIds);
   if (!profileId) { renderProfilePick(); return; }               // кто занимается
@@ -20483,10 +20344,9 @@ function boot() {
   load();
   normalizeActive();
   saveData();   // закрепляем данные в актуальной схеме сразу после миграции
-  if (["home", "progress", "ach", "notes", "wish", "gut", "calendar"].includes(cfg.tab)) {
-    tab = normalizeTab(cfg.tab);
-    if (tab !== cfg.tab) { cfg.tab = tab; saveCfg(); }
-  }
+  const allowedTabs = gutOn() ? ["home", "notes", "gut"] : ["home", "notes"];
+  tab = allowedTabs.includes(cfg.tab) ? cfg.tab : "home";
+  if (tab !== cfg.tab) { cfg.tab = tab; saveCfg(); }
   if (["week", "month", "year"].includes(cfg.period)) period = cfg.period;
   if (cfg.achView && cfg.achView.track) achView = cfg.achView;
   if (cfg.achTab === "facts") achTab = "facts";
@@ -20581,12 +20441,6 @@ function boot() {
     nextOverlaySoon();
   });
 
-  let readingDay = todayStr();
-  setInterval(() => {
-    if (document.hidden || sheetMode || todayStr() === readingDay) return;
-    readingDay = todayStr();
-    if (data.readingRandom?.enabled) render();
-  }, 30000);
   window.addEventListener("resize", syncTabHeight);
   window.addEventListener("orientationchange", () => setTimeout(syncTabHeight, 200));
 
@@ -20616,47 +20470,8 @@ function boot() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch {}
   takeLoadAll().then(takesSweep);     // записи собственной игры, потом уборка сирот
   setTimeout(diaryFill, 3500);        // место и погода для записей, сделанных без сети
-  audioLoadAll().then(() => {
-    audioSync();
-    // не ждём касания, чтобы начать качать: к моменту жеста звук уже готов
-    if (cfg.sound && hasMaterials()) pullAudio(curKey());
-    paintSndBtn();
-  });
-  pullEnvelopes();                    // огибающие нужны сразу, иначе волны запаздывают
-
-  // iOS не даёт играть до жеста — ловим самое первое касание, дальше не мешаем
-  ["pointerdown", "keydown"].forEach(ev =>
-    document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
-
-  /* Выход из погружения: первое касание только возвращает интерфейс и никуда
-     не нажимает — иначе легко случайно отметить занятие. */
-  document.addEventListener("pointerdown", (e) => {
-    if (!zenOn) { zenArm(); return; }
-    e.preventDefault(); e.stopPropagation();
-    zenExit(true);
-  }, true);
-  ["keydown", "wheel", "touchmove"].forEach(ev =>
-    document.addEventListener(ev, () => { zenOn ? zenExit(true) : zenArm(); }, { passive: true, capture: true }));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) zenExit(); else zenArm(); });
-  // ушли из приложения — глушим, чтобы не играло в кармане
-  document.addEventListener("visibilitychange", () => { audioSync(); paintSndBtn(); });
-  /* Уходя с экрана, занятие дописываем немедленно, не дожидаясь следующей
-     минуты: дальше система вправе выгрузить вкладку, и `prac` пропадёт вместе
-     с несохранённым временем. Тот же случай — закрытие вкладки (`pagehide`);
-     на айфоне `visibilitychange` при этом приходит не всегда. */
   document.addEventListener("visibilitychange", () => { if (document.hidden) pracFlush(true); });
   window.addEventListener("pagehide", () => pracFlush(true));
-
-  document.addEventListener("click", (e) => {
-    const el = e.target.closest && e.target.closest("[data-snd]");
-    if (!el || !el.classList.contains("show")) return;
-    e.stopPropagation();
-    cfg.sound = !cfg.sound; saveCfg();
-    audioUnlocked = true;              // нажатие и есть нужный жест
-    if (!cfg.sound) { stopAllExcept(null); audioNow = ""; }
-    audioSync(); paintSndBtn();
-    toast(cfg.sound ? "Атмосфера включена" : "Тишина");
-  }, true);
   setTimeout(maybeDailyThought, 900);
   checkForUpdate();
   if (cfg.token && cfg.gistId && navigator.onLine) { setSyncDot("ok"); syncNow(false); }

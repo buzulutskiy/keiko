@@ -117,44 +117,7 @@
        у себя (.bgfx). Прежние заслоны здесь были слепыми и ломали вертикальное
        центрирование главной, поэтому оставлен только один, безобидный. */
     html, body { overflow-x: hidden; }
-    #bgWave {
-      position: absolute; top: -80px; left: -80px;
-      width: calc(100% + 160px); height: calc(100% + 160px);
-      filter: blur(18px) saturate(1.25);
-      opacity: 0; transition: opacity 1.2s ease;
-    }
-    #bgWave.on { opacity: 0.95; }
-    @media (prefers-reduced-motion: reduce) { #bgWave { display: none; } }
-
-    /* ── Погружение: постоял, слушаешь — лишнее уходит, остаётся обложка ── */
-    /* !important нужен: у этих блоков есть анимации появления, они перебивают */
-    body.zen header,
-    body.zen #banner,
-    body.zen .tabbar,
-    body.zen .hero-title,
-    body.zen .cta,
-    body.zen .cta-side,
-    body.zen .nudge,
-    body.zen .fabs,
-    body.zen .to-top { opacity: 0 !important; pointer-events: none !important; }
-    /* В погружении на экране остаётся только лента обложек. Всё остальное —
-       кольцо, подписи, кнопки, карточки дня, баннер желания — гаснет: это
-       режим для того, чтобы смотреть, а не читать. */
-    body.zen .ring-wrap { opacity: 0 !important; transform: scale(0.96); }
-    body.zen #view > *:not(.hero),
-    body.zen .wish-banner,
-    body.zen .pace { opacity: 0 !important; pointer-events: none !important; }
-    /* соседние обложки не прячем совсем — они «утоплены», это и даёт глубину */
-    body.zen .slot:not(.on) { opacity: 0.14; transform: scale(0.78); }
-    body.zen .slot.on { transform: scale(1.06); }
-    body.zen #bgWave.on { opacity: 0.95; }
-
-    header, #banner, .tabbar, .hero-title, .cta, .cta-side, .nudge, .fabs, .to-top {
-      transition: opacity 1.4s ease !important;
-    }
-    .ring-wrap { transition: opacity 1.4s ease, transform 1.4s cubic-bezier(0.22, 1, 0.36, 1); }
-    #bgWave { transition: opacity 1.4s ease; }
-    body.zen { cursor: none; }
+    #bgWave { display: none; }
 
     button, input { font: inherit; color: inherit; }
     button { cursor: pointer; border: 0; background: none; padding: 0; }
@@ -1029,7 +992,6 @@
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font-style: normal; font-size: 0.78rem; line-height: 1;
     }
-    body.zen .cov-snd { opacity: 0 !important; }
 
     /* Надписи поверх фотообложки: картинка яркая, поэтому под текстом
        мягкие затемнения сверху и снизу, иначе белое по снегу не читается. */
