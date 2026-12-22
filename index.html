@@ -154,50 +154,79 @@
       padding: 2px 2px 10px;
       flex-shrink: 0;
     }
-    .simple-top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin: 4px 0 18px; }
+    .simple-top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin: 4px 0 16px; flex-shrink:0; }
     .simple-top h1 { margin:0; font-size:1.45rem; letter-spacing:-.01em; }
     .simple-add { color:var(--gold); font-weight:700; font-size:.94rem; padding:8px 4px; white-space:nowrap; }
-    .simple-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; padding-bottom:24px; }
-    .simple-grid.one { grid-template-columns:1fr; }
-    .simple-grid.one .simple-tile, .simple-grid.one .simple-tile-main { min-height:212px; }
-    .simple-grid.one .simple-ring { width:112px; height:112px; }
-    .simple-grid.one .simple-ring-val { font-size:1.5rem; }
-    .simple-grid.one .simple-tile-info b { font-size:1.08rem; }
+    .simple-grid { display:grid; grid-template-columns:1fr; gap:12px; }
+    .simple-grid.one, .simple-grid.two, .simple-grid.three { flex:1; min-height:0; padding-bottom:14px; }
+    .simple-grid.one { grid-template-rows:1fr; }
+    .simple-grid.two { grid-template-rows:repeat(2, minmax(0, 1fr)); }
+    .simple-grid.three { grid-template-rows:repeat(3, minmax(0, 1fr)); }
+    .simple-grid.list { gap:10px; padding-bottom:24px; }
     .simple-tile {
-      position:relative; width:100%; min-height:174px;
-      background:var(--glass-2); border:1px solid var(--glass-line); border-radius:22px;
+      position:relative; width:100%; height:100%; min-height:0;
+      background:radial-gradient(ellipse 80% 58% at 50% 34%, rgba(255,201,77,.08), transparent 72%), var(--glass-2);
+      border:1px solid var(--glass-line); border-radius:24px;
       box-shadow: inset 0 1px 0 var(--glass-hi);
       transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, background 0.2s ease;
     }
-    .simple-tile:has(.simple-tile-main:active) { transform: scale(0.97); }
+    .simple-tile:has(.simple-tile-main:active) { transform: scale(0.98); }
     .simple-tile-main {
-      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
-      width:100%; height:100%; min-height:174px; padding:18px 14px 16px; text-align:center; border-radius:inherit;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
+      width:100%; height:100%; padding:20px 22px; text-align:center; border-radius:inherit;
     }
     .simple-tile-main:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
     .simple-tile-more {
-      position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:10px;
-      display:grid; place-items:center; color:var(--muted); font-size:1rem; line-height:1;
-      opacity:.72; transition:background .15s ease, color .15s ease, opacity .15s ease;
+      position:absolute; top:10px; right:10px; width:34px; height:34px; border-radius:11px;
+      display:grid; place-items:center; color:var(--muted); font-size:1.05rem; line-height:1;
+      opacity:.7; transition:background .15s ease, color .15s ease, opacity .15s ease;
     }
     .simple-tile-more:hover, .simple-tile-more:active { opacity:1; color:var(--ink); background:rgba(255,255,255,.08); }
-    .simple-ring { position:relative; width:92px; height:92px; flex:none; display:grid; place-items:center; }
+    .simple-ring { position:relative; width:112px; height:112px; flex:none; display:grid; place-items:center; }
     .simple-ring-svg { width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
-    .simple-ring-bg { fill:none; stroke:rgba(255,255,255,.09); stroke-width:6.5; }
-    .simple-ring-fg { fill:none; stroke:url(#grad); stroke-width:6.5; stroke-linecap:round; transition:stroke-dashoffset .4s ease; }
+    .simple-ring-bg { fill:none; stroke:rgba(255,255,255,.09); stroke-width:6; }
+    .simple-ring-fg { fill:none; stroke:url(#grad); stroke-width:6; stroke-linecap:round; transition:stroke-dashoffset .4s ease; }
     .simple-ring-fg.zero { opacity:0; }
     .simple-ring-val {
       position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-      font-size:1.28rem; font-weight:800; font-variant-numeric:tabular-nums;
+      font-size:1.55rem; font-weight:800; font-variant-numeric:tabular-nums;
       letter-spacing:-.02em; color:var(--ink); line-height:1;
     }
-    .simple-ring-val small { font-size:.72rem; font-weight:700; color:var(--muted); margin-left:1px; transform:translateY(2px); }
+    .simple-ring-val small { font-size:.55em; font-weight:700; color:var(--muted); margin-left:2px; transform:translateY(2px); }
     .simple-tile-info { width:100%; min-width:0; display:flex; flex-direction:column; align-items:center; gap:5px; }
     .simple-tile-info b {
       display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
-      font-size:.96rem; font-weight:700; line-height:1.28; overflow-wrap:anywhere;
+      font-size:1.12rem; font-weight:700; line-height:1.28; overflow-wrap:anywhere;
     }
-    .simple-tile-info small { display:block; color:var(--muted); font-size:.76rem; line-height:1.3; }
+    .simple-grid.one .simple-tile { border-radius:28px; }
+    .simple-grid.one .simple-tile-main { gap:24px; padding:28px 26px; }
+    .simple-grid.one .simple-ring { width:168px; height:168px; }
+    .simple-grid.one .simple-ring-bg, .simple-grid.one .simple-ring-fg { stroke-width:5.2; }
+    .simple-grid.one .simple-ring-val { font-size:2.35rem; }
+    .simple-grid.one .simple-tile-info b { font-size:1.35rem; }
+    .simple-grid.three .simple-tile {
+      border-radius:22px;
+      background:radial-gradient(ellipse 55% 90% at 18% 50%, rgba(255,201,77,.08), transparent 72%), var(--glass-2);
+    }
+    .simple-grid.three .simple-tile-main {
+      flex-direction:row; justify-content:flex-start; text-align:left; gap:18px; padding:16px 48px 16px 20px;
+    }
+    .simple-grid.three .simple-ring { width:86px; height:86px; }
+    .simple-grid.three .simple-ring-val { font-size:1.24rem; }
+    .simple-grid.three .simple-tile-info { align-items:flex-start; }
+    .simple-grid.three .simple-tile-info b { font-size:1.08rem; -webkit-line-clamp:2; }
+    .simple-grid.three .simple-tile-more { top:50%; transform:translateY(-50%); }
+    .simple-grid.list .simple-tile { height:auto; min-height:82px; border-radius:18px; background:var(--glass-2); }
+    .simple-grid.list .simple-tile-main {
+      flex-direction:row; justify-content:flex-start; text-align:left; gap:14px;
+      min-height:82px; padding:12px 46px 12px 14px;
+    }
+    .simple-grid.list .simple-ring { width:56px; height:56px; }
+    .simple-grid.list .simple-ring-bg, .simple-grid.list .simple-ring-fg { stroke-width:7; }
+    .simple-grid.list .simple-ring-val { font-size:.9rem; }
+    .simple-grid.list .simple-tile-info { align-items:flex-start; }
+    .simple-grid.list .simple-tile-info b { font-size:.98rem; -webkit-line-clamp:2; }
+    .simple-grid.list .simple-tile-more { top:50%; right:8px; transform:translateY(-50%); }
     body.minimal-mode header .logo, body.minimal-mode header .sync-dot { display:none; }
     body.minimal-mode header { justify-content:flex-end; }
     .logo {

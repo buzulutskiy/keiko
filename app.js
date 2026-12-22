@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 629";
+const APP_VERSION = "Кэйко 630";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4865,10 +4865,20 @@ function openDoneBookSheet(item) {
   $("#doneClose").addEventListener("click", closeSheet);
 }
 
+function simpleHomeLayout(count) {
+  if (count === 1) return "one";
+  if (count === 2) return "two";
+  if (count === 3) return "three";
+  return "list";
+}
+
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
+  const layout = simpleHomeLayout(items.length);
+  const split = items.length >= 1 && items.length <= 3;
+  $("#view").className = (split ? "fixed" : "scrolls") + (quietRender ? " quiet" : "");
   $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить книгу</button></div>
-    ${items.length ? `<div class="simple-grid${items.length === 1 ? " one" : ""}">${items.map((item, i) => {
+    ${items.length ? `<div class="simple-grid ${layout}">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
       return `<div class="simple-tile"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
