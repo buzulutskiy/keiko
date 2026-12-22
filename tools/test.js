@@ -4739,6 +4739,16 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('библиотека: нет NaN или undefined', /NaN|undefined/.test(libHtml), false);
   const pageHtml = t.get('bookPageUI(data.book.books[0])');
   ок('страница книги: сборник без NaN/undefined', /NaN|undefined/.test(pageHtml), false);
+  ок('день: книга в процентах отображается в %', t.get('simpleDayEntryText')({track:'book', entry:{page:45}, material:{pages:100, unit:'%'}}), 'До 45%');
+
+  const draft = t.get('simpleBookDraft');
+  const pctBook = draft('Книга на читалке', '%', '');
+  ок('добавление в процентах: не требует страниц', !!pctBook.book && !pctBook.error, true);
+  ок('добавление в процентах: unit=% и pages=100', [pctBook.book.unit, pctBook.book.pages], ['%', 100]);
+  ок('добавление в процентах: пустое название отклоняется', !!draft('   ', '%', '').error, true);
+  const pgBook = draft('Бумажная книга', 'pages', '320');
+  ок('добавление в страницах: сохраняет страницы без unit=%', [pgBook.book.pages, pgBook.book.unit], [320, undefined]);
+  ок('добавление в страницах: без страниц отклоняется', !!draft('Бумажная книга', 'pages', '').error, true);
 
   t.set('profileId', oldProf); t.set('PROFILES', oldProfs); t.set('data', oldData);
 }

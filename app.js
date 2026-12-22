@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 623";
+const APP_VERSION = "Кэйко 624";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4587,7 +4587,10 @@ function simpleWeekHTML() {
 function simpleDayEntryText(item) {
   const e = item.entry || {}, m = item.material || {};
   if (item.track === "book") {
-    if (Number(e.page) > 0) return `До ${e.page}-й стр.${Number(m.pages) > 0 ? ` из ${m.pages} · ${Math.round(Math.min(100, e.page / m.pages * 100))}%` : ""}`;
+    if (Number(e.page) > 0) {
+      if (впроцентах(m)) return `До ${e.page}%`;
+      return `До ${e.page}-й стр.${Number(m.pages) > 0 ? ` из ${m.pages} · ${Math.round(Math.min(100, e.page / m.pages * 100))}%` : ""}`;
+    }
     if (Array.isArray(e.spans) && e.spans.length) return "Страницы: " + e.spans.map(s => s.from === s.to ? `${s.from}` : `${s.from}–${s.to}`).join(", ");
     const marks = Object.entries(e.marks || {}).filter(([, state]) => state === "done");
     return marks.length ? `Отмечено: ${marks.map(([name]) => name).join(", ")}` : "Чтение отмечено";
@@ -4655,19 +4658,48 @@ function renderSimpleHome() {
   }));
 }
 
+function simpleBookDraft(title, unit, rawCount) {
+  const clean = String(title || "").trim();
+  const isPct = unit === "%";
+  if (!clean) return { error: isPct ? "Укажи название книги" : "Укажи название и количество страниц от 1 до 9999" };
+  if (isPct) {
+    return { book: { id: uid(), title: clean, author: "", volume: "", pages: 100, unit: "%", startPage: 0, art: "snow", tone: "sea", chapters: [], updatedAt: now() } };
+  }
+  const count = Number(rawCount);
+  if (!Number.isInteger(count) || count < 1 || count > 9999) {
+    return { error: "Укажи название и количество страниц от 1 до 9999" };
+  }
+  return { book: { id: uid(), title: clean, author: "", volume: "", pages: count, startPage: 0, art: "snow", tone: "sea", chapters: [], updatedAt: now() } };
+}
+
 function openSimpleAdd() {
   if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
+  let unit = "pages";
   openSheet(`<h3>Добавить книгу</h3><div class="add-form">
-    <label>Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название"></label>
-    <label id="simpleCountLabel">Количество страниц<input class="note-input" id="simpleCount" type="number" inputmode="numeric" min="1" max="9999" placeholder="Например, 280"></label>
+    <label class="ab-lab">Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название"></label>
+    <div class="ab-lab"><span>Отмечать в</span>
+      <div class="pick-row" role="radiogroup" aria-label="Единица измерения">
+        <button class="pick on" type="button" data-simple-unit="pages" aria-pressed="true"><span class="pk-name">Страницах</span></button>
+        <button class="pick" type="button" data-simple-unit="%" aria-pressed="false"><span class="pk-name">Процентах</span></button>
+      </div>
+    </div>
+    <label class="ab-lab" id="simpleCountLabel">Количество страниц<input class="note-input" id="simpleCount" type="number" inputmode="numeric" min="1" max="9999" placeholder="Например, 280"></label>
     </div><div class="sheet-actions"><button class="btn gold" id="simpleSave" type="button">Добавить</button><button class="btn" id="simpleCancel" type="button">Отмена</button></div>`);
+  document.querySelectorAll("[data-simple-unit]").forEach(btn => btn.addEventListener("click", () => {
+    unit = btn.dataset.simpleUnit;
+    document.querySelectorAll("[data-simple-unit]").forEach(b => {
+      const on = b === btn;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#simpleCountLabel").hidden = unit === "%";
+  }));
   $("#simpleCancel").addEventListener("click", closeSheet);
   $("#simpleSave").addEventListener("click", () => {
-    const title = $("#simpleTitle").value.trim(), count = Number($("#simpleCount").value);
-    if (!title || !Number.isInteger(count) || count < 1 || count > 9999) { toast("Укажи название и количество страниц от 1 до 9999"); return; }
-    const id = uid();
-    data.book.books.push({id, title, author:"", volume:"", pages:count, startPage:0, art:"snow", tone:"sea", chapters:[], updatedAt:now()});
-    data.book.activeBook = id; data.active = "book";
+    const res = simpleBookDraft($("#simpleTitle").value, unit, $("#simpleCount").value);
+    if (res.error) { toast(res.error); return; }
+    data.book.books.push(res.book);
+    data.book.activeBook = res.book.id; data.active = "book";
     saveData(); schedulePush(); closeSheet(); render();
   });
 }
