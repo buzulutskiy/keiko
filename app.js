@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 625";
+const APP_VERSION = "Кэйко 626";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4654,7 +4654,7 @@ function renderSimpleHome() {
     ${items.length ? `<div class="simple-grid">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      return `<button class="simple-tile" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ""}</span></button>`;
+      return `<button class="simple-tile" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button>`;
     }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
@@ -18973,7 +18973,8 @@ function bookPct(b) {
        это очень разные «двенадцать из шестидесяти семи». У «Полки» страниц
        нет вовсе, там по-прежнему по штукам. */
     if (c.страниц) return Math.round(c.страницПрочитано / c.страниц * 100);
-    return c.всего ? Math.round(c.прочитано / c.всего * 100) : 0;
+    const t = listThings(b);
+    return t.всего ? Math.round(t.мои / t.всего * 100) : 0;
   }
   if (!b || !b.pages) return 0;
   if (b.done) return 100;

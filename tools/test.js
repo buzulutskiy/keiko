@@ -4734,6 +4734,15 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   const cmDost = t.get('currentMaterial()');
   ок('сборник произведений: подпись без NaN/undefined', cmDost.sub, '1 из 6 произведений');
   ок('сборник произведений: процент по произведениям', cmDost.pct, 17);
+  const dlNested = sandbox.emptyData();
+  dlNested.book.books = [{ id: 'dost2', title: 'Достоевский', mode: 'list', chapters: [
+    { name: 'Романы', items: [{ name: 'Идиот' }, { name: 'Бесы' }, { name: 'Подросток' }] },
+    { name: 'Повести', items: [{ name: 'Белые ночи' }, { name: 'Игрок' }, { name: 'Вечный муж' }] }
+  ]}];
+  dlNested.book.entries = [{ id: 'dn1', bookId: 'dost2', date: '2026-11-24', marks: { 'Романы|Идиот': 'done' } }];
+  t.set('data', dlNested);
+  ок('сборник с разделами без страниц: процент считается по произведениям', t.get('bookPct(data.book.books[0])'), 17);
+  t.set('data', dl);
   dl.book.activeBook = 'polka';
   ок('сборник статей: подпись со словом статей', t.get('currentMaterial()').sub, '0 из 2 статей');
   dl.book.activeBook = 'kindle';
