@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 630";
+const APP_VERSION = "Кэйко 631";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4636,14 +4636,43 @@ function openSimpleDay(date) {
   $("#simpleDayClose").addEventListener("click", closeSheet);
 }
 
-function simpleRingHTML(pct) {
+const SIMPLE_BOOK_PALETTE = [
+  { a: "#ffc94d", b: "#f59e0b", glow: "rgba(255,201,77,.15)",  line: "rgba(255,201,77,.24)" },
+  { a: "#38d9c0", b: "#14b8a6", glow: "rgba(56,217,192,.15)",  line: "rgba(56,217,192,.24)" },
+  { a: "#ff7b72", b: "#f43f5e", glow: "rgba(255,123,114,.15)", line: "rgba(255,123,114,.24)" },
+  { a: "#60a5fa", b: "#3b82f6", glow: "rgba(96,165,250,.15)",  line: "rgba(96,165,250,.24)" },
+  { a: "#b794f6", b: "#8b5cf6", glow: "rgba(183,148,246,.15)", line: "rgba(183,148,246,.24)" },
+  { a: "#4ade80", b: "#10b981", glow: "rgba(74,222,128,.15)",  line: "rgba(74,222,128,.24)" },
+  { a: "#f472b6", b: "#ec4899", glow: "rgba(244,114,182,.15)", line: "rgba(244,114,182,.24)" },
+  { a: "#fb923c", b: "#ea580c", glow: "rgba(251,146,60,.15)",  line: "rgba(251,146,60,.24)" }
+];
+
+function simpleBookColors(items) {
+  const n = SIMPLE_BOOK_PALETTE.length;
+  const used = new Set();
+  const hash = (s) => {
+    let h = 2166136261;
+    for (const c of String(s || "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return (h >>> 0) % n;
+  };
+  return (items || []).map((item, i) => {
+    const key = (item && (item.bookId || item.id || (item.book && item.book.id))) || String(i);
+    let idx = hash(key);
+    if (used.size < n) while (used.has(idx)) idx = (idx + 1) % n;
+    used.add(idx);
+    return SIMPLE_BOOK_PALETTE[idx];
+  });
+}
+
+function simpleRingHTML(pct, gradId = "grad", pal = null) {
   const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
   const r = 36, c = +(2 * Math.PI * r).toFixed(2);
   const off = +(c * (1 - p / 100)).toFixed(2);
+  const defs = pal ? `<defs><linearGradient id="${esc(gradId)}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${pal.a}"/><stop offset="100%" stop-color="${pal.b}"/></linearGradient></defs>` : "";
   return `<span class="simple-ring" aria-hidden="true">
-    <svg class="simple-ring-svg" viewBox="0 0 88 88">
+    <svg class="simple-ring-svg" viewBox="0 0 88 88">${defs}
       <circle class="simple-ring-bg" cx="44" cy="44" r="${r}"></circle>
-      <circle class="simple-ring-fg${p > 0 ? "" : " zero"}" cx="44" cy="44" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"></circle>
+      <circle class="simple-ring-fg${p > 0 ? "" : " zero"}" cx="44" cy="44" r="${r}" stroke="url(#${esc(gradId)})" stroke-dasharray="${c}" stroke-dashoffset="${off}"></circle>
     </svg>
     <span class="simple-ring-val">${p}<small>%</small></span>
   </span>`;
@@ -4874,14 +4903,17 @@ function simpleHomeLayout(count) {
 
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
+  const colors = simpleBookColors(items);
   const layout = simpleHomeLayout(items.length);
   const split = items.length >= 1 && items.length <= 3;
   $("#view").className = (split ? "fixed" : "scrolls") + (quietRender ? " quiet" : "");
   $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить книгу</button></div>
     ${items.length ? `<div class="simple-grid ${layout}">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
+      const pal = colors[i];
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      return `<div class="simple-tile"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
+      const style = `--bk-a:${pal.a};--bk-b:${pal.b};--bk-glow:${pal.glow};--bk-line:${pal.line}`;
+      return `<div class="simple-tile" style="${style}"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct, `bkGrad-${i}`, pal)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
     }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {

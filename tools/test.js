@@ -4706,6 +4706,8 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('главная: нет вкладок Читаю/Прочитал на главной', src.includes('data-books-tab'), false);
   ок('главная: кнопка Добавить книгу', src.includes('＋ Добавить книгу'), true);
   ок('главная: режимы раскладки 1 / 2 / 3 / список', [1, 2, 3, 4].map(n => t.get('simpleHomeLayout')(n)), ['one', 'two', 'three', 'list']);
+  const pals = t.get('simpleBookColors')([{bookId:'a'}, {bookId:'b'}, {bookId:'c'}, {bookId:'d'}]);
+  ок('главная: у каждой книги свой цвет из палитры без совпадений', new Set(pals.map(p => p.a)).size, 4);
   ок('главная: круглый прогресс-бар для книг', t.get('simpleRingHTML(25)').includes('simple-ring-fg'), true);
   ок('главная: при 0% дуга не рисует точку', t.get('simpleRingHTML(0)').includes('simple-ring-fg zero'), true);
   ок('добавление: заголовок Добавить книгу', src.includes('<h3>Добавить книгу</h3>'), true);
