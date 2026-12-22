@@ -4760,6 +4760,9 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('день: книга в процентах отображается в %', t.get('simpleDayEntryText')({track:'book', entry:{page:45}, material:{pages:100, unit:'%'}}), 'До 45%');
 
   const draft = t.get('simpleBookDraft');
+  const initTitle = t.get('simpleAddInitialTitle');
+  ок('форма добавления: клик (объект события) не попадает в название', initTitle({ type: 'click' }), '');
+  ок('форма добавления: строковое название подставляется', initTitle('Идиот'), 'Идиот');
   const pctBook = draft('Книга на читалке', '%', '');
   ок('добавление в процентах: не требует страниц', !!pctBook.book && !pctBook.error, true);
   ок('добавление в процентах: unit=% и pages=100', [pctBook.book.unit, pctBook.book.pages], ['%', 100]);

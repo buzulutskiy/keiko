@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 631";
+const APP_VERSION = "Кэйко 632";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4915,7 +4915,7 @@ function renderSimpleHome() {
       const style = `--bk-a:${pal.a};--bk-b:${pal.b};--bk-glow:${pal.glow};--bk-line:${pal.line}`;
       return `<div class="simple-tile" style="${style}"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct, `bkGrad-${i}`, pal)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
     }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
-  $("#simpleAdd").addEventListener("click", openSimpleAdd);
+  $("#simpleAdd").addEventListener("click", () => openSimpleAdd());
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
     const item = items[Number(el.dataset.simpleItem)];
@@ -4944,11 +4944,16 @@ function simpleBookDraft(title, unit, rawCount) {
   return { book: { id: uid(), title: clean, author: "", volume: "", pages: count, startPage: 0, art: "snow", tone: "sea", chapters: [], updatedAt: now() } };
 }
 
+function simpleAddInitialTitle(value) {
+  return typeof value === "string" ? value : "";
+}
+
 function openSimpleAdd(initialTitle = "") {
   if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
+  const titleVal = simpleAddInitialTitle(initialTitle);
   let unit = "pages";
   openSheet(`<h3>Добавить книгу</h3><div class="add-form">
-    <label class="ab-lab">Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название" value="${esc(initialTitle)}"></label>
+    <label class="ab-lab">Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название" value="${esc(titleVal)}"></label>
     <div class="ab-lab"><span>Отмечать в</span>
       <div class="pick-row" role="radiogroup" aria-label="Единица измерения">
         <button class="pick on" type="button" data-simple-unit="pages" aria-pressed="true"><span class="pk-name">Страницах</span></button>
