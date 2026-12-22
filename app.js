@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 627";
+const APP_VERSION = "Кэйко 628";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -436,7 +436,8 @@ const firstCourseId = () => {
   return (все[0] || {}).id || "";
 };
 const EMPTY_BOOK = { id: "", title: "", author: "", pages: 0, chapters: [], tone: "sea" };
-const book = () => data.book.books.find(b => b.id === data.book.activeBook) || data.book.books[0] || EMPTY_BOOK;
+const book = () => data.book.books.find(b => b.id === data.book.activeBook && !b.deleted)
+  || data.book.books.find(b => !b.deleted && !b.archived) || data.book.books[0] || EMPTY_BOOK;
 const pieceEntriesOf = (id) => data.piano.entries.filter(e => !e.deleted && (e.pieceId || "bwv853") === id);
 const bookEntriesOf = (id) => data.book.entries.filter(e => !e.deleted && (e.bookId || "snow-1") === id);
 
@@ -3019,7 +3020,7 @@ function bindReadingUI() {
 function railItems(allBooks = false) {
   const out = data.piano.pieces.filter(p => !p.archived)
     .map(p => ({ track: "piano", pieceId: p.id, piece: p }));
-  for (const b of data.book.books.filter(b => !b.archived)) out.push({ track: "book", bookId: b.id, book: b });
+  for (const b of data.book.books.filter(b => !b.archived && !b.deleted)) out.push({ track: "book", bookId: b.id, book: b });
   /* Курс попадает на ленту, если в нём есть чем заняться: уроки, этапы или
      просто лист, который рисуешь. Раньше условие было только про уроки, и
      курс без них — а такой теперь «Аргус» — пропадал с главной совсем. */
@@ -4544,7 +4545,7 @@ const heroSub = (s) => subLine(...heroParts(s), ...paceParts());
 
 function simpleMaterials() {
   return (data.book.books || [])
-    .filter(b => !b.archived && !b.done)
+    .filter(b => !b.archived && !b.done && !b.deleted)
     .map(b => ({ track: "book", bookId: b.id, book: b }));
 }
 
@@ -4649,6 +4650,81 @@ function simpleRingHTML(pct) {
   </span>`;
 }
 
+const POSTPONED_PCT = 80;
+
+function bookRawPct(b) {
+  if (!b) return 0;
+  if (bookMode(b) === "list") return bookPct(b);
+  if (!b.pages) return 100;
+  const cov = bookMode(b) === "parts" ? Math.min(b.pages, bookCovered(b)) : Math.min(b.pages, bookProgressOf(b));
+  return Math.min(100, Math.round(cov / b.pages * 100));
+}
+
+function simpleDurationText(days) {
+  const n = Math.round(Number(days) || 0);
+  if (n <= 0) return "";
+  if (n < 7) return `${n} ${plural(n, "день", "дня", "дней")}`;
+  if (n <= 27) {
+    const w = Math.max(1, Math.round(n / 7));
+    return `${w} ${plural(w, "неделя", "недели", "недель")}`;
+  }
+  if (n <= 334) {
+    const m = Math.max(1, Math.round(n / 30.4));
+    return `${m} ${plural(m, "месяц", "месяца", "месяцев")}`;
+  }
+  if (n <= 455) return "1 год";
+  if (n <= 635) return "1,5 года";
+  const y = Math.max(2, Math.round(n / 365));
+  return `${y} ${plural(y, "год", "года", "лет")}`;
+}
+
+function deleteBookById(id) {
+  const b = (data.book.books || []).find(x => x.id === id);
+  if (!b) return false;
+  b.deleted = true;
+  b.archived = true;
+  b.updatedAt = now();
+  if (data.book.activeBook === id) {
+    const next = simpleMaterials()[0];
+    data.book.activeBook = next ? next.bookId : "";
+  }
+  saveData(); schedulePush();
+  return true;
+}
+
+function rereadBookCopy(source) {
+  const title = String((source && source.title) || "").trim();
+  if (!title) return { error: "Нет названия книги" };
+  const orig = (data.book.books || []).find(x =>
+    (source.srcId && x.id === source.srcId) || (source.kind === "book" && x.id === source.id) || ("bk_" + x.id === source.id));
+  const mode = orig ? bookMode(orig) : "linear";
+  const isList = mode === "list";
+  const isPct = orig ? orig.unit === "%" : false;
+  const pages = isPct ? 100 : Number((orig && orig.pages) || source.pages || 0);
+  if (!isList && !isPct && (!Number.isInteger(pages) || pages < 1)) {
+    return { needsSetup: true, title };
+  }
+  const copy = {
+    id: uid(), title, author: String((orig && orig.author) || source.author || ""),
+    volume: "", pages: pages || 0, startPage: 0,
+    art: (orig && orig.art) || "snow", tone: (orig && orig.tone) || "sea",
+    chapters: isList ? (orig.chapters || []) : [],
+    updatedAt: now()
+  };
+  if (isPct) copy.unit = "%";
+  if (isList) {
+    copy.mode = "list";
+    if (orig.word) copy.word = orig.word;
+    if (orig.flatSections) copy.flatSections = true;
+  }
+  data.book.books.push(copy);
+  data.book.activeBook = copy.id;
+  data.active = "book";
+  homeBooksTab = "active";
+  saveData(); schedulePush();
+  return { book: copy };
+}
+
 function simpleFinishedBooks() {
   const out = [];
   const seen = new Set();
@@ -4658,24 +4734,28 @@ function simpleFinishedBooks() {
     if (start && end && start === end) return (fallbackDays > 0 || allowSameDay) ? 1 : 0;
     return fallbackDays > 0 ? Math.round(fallbackDays) : 0;
   };
-  for (const b of (data.book.books || []).filter(x => !x.archived && x.done)) {
+  for (const b of (data.book.books || []).filter(x => !x.archived && !x.deleted && x.done)) {
     const dates = bookEntriesOf(b.id).map(e => iso(e.date)).filter(Boolean).sort();
     const startedAt = dates[0] || "";
     const finishedAt = iso(b.doneAt) || dates[dates.length - 1] || startedAt;
     const spanDays = calcSpan(startedAt, finishedAt, new Set(dates).size, dates.length > 0);
+    const pct = bookRawPct(b);
     seen.add(b.id);
     out.push({
-      kind: "book", id: b.id, title: b.title || "Книга", author: b.author || "",
-      startedAt, finishedAt, spanDays, rating: 0, review: ""
+      kind: "book", id: b.id, srcId: b.id, title: b.title || "Книга", author: b.author || "",
+      pages: Number(b.pages) || 0, startedAt, finishedAt, spanDays, pct,
+      postponed: pct < POSTPONED_PCT, rating: 0, review: ""
     });
   }
   for (const a of shelfItems().filter(x => !x.track || x.track === "book")) {
     if (a.srcId && seen.has(a.srcId)) continue;
     const startedAt = iso(a.startedAt), finishedAt = iso(a.finishedAt) || startedAt;
     const spanDays = calcSpan(startedAt, finishedAt, Number(a.days) || 0, false);
+    const pct = a.pct != null ? Math.round(Number(a.pct)) : 100;
     out.push({
-      kind: "shelf", id: a.id, title: a.title || "Книга", author: a.sub || "",
-      startedAt, finishedAt, spanDays, rating: Number(a.rating) || 0, review: a.review || ""
+      kind: "shelf", id: a.id, srcId: a.srcId || "", title: a.title || "Книга", author: a.sub || "",
+      pages: Number(a.pages) || 0, startedAt, finishedAt, spanDays, pct,
+      postponed: pct < POSTPONED_PCT, rating: Number(a.rating) || 0, review: a.review || ""
     });
   }
   return out.sort((a, b) => (b.finishedAt || b.startedAt || "").localeCompare(a.finishedAt || a.startedAt || ""));
@@ -4717,14 +4797,74 @@ function simpleFinishedHTML(list) {
       <h2 class="simple-done-month">${esc(g.label)}</h2>
       <div class="simple-done-list">${g.items.map(item => {
         const range = simpleDoneDateRange(item);
-        const dur = item.spanDays > 0 ? `${item.spanDays} ${plural(item.spanDays, "день", "дня", "дней")}` : "";
-        const subParts = [range, item.author, item.rating ? "★".repeat(item.rating) : ""].filter(Boolean);
-        return `<button class="simple-done-card" type="button" data-done-kind="${item.kind}" data-done-id="${esc(item.id)}">
-          <div class="simple-done-head"><b>${esc(item.title)}</b>${dur ? `<span class="simple-done-days">${esc(dur)}</span>` : ""}</div>
+        const dur = simpleDurationText(item.spanDays);
+        const badge = item.postponed
+          ? `<span class="simple-done-tag">Отложил · ${item.pct}%</span>`
+          : (dur ? `<span class="simple-done-days">${esc(dur)}</span>` : "");
+        const subParts = [range, item.postponed ? dur : "", item.author, item.rating ? "★".repeat(item.rating) : ""].filter(Boolean);
+        return `<button class="simple-done-card${item.postponed ? " postponed" : ""}" type="button" data-done-kind="${item.kind}" data-done-id="${esc(item.id)}">
+          <div class="simple-done-head"><b>${esc(item.title)}</b>${badge}</div>
           ${subParts.length ? `<div class="simple-done-meta">${subParts.map(x => `<span>${esc(x)}</span>`).join(" · ")}</div>` : ""}
         </button>`;
       }).join("")}</div>
     </section>`).join("")}</div>`;
+}
+
+function openBookActionsSheet(bookId) {
+  const b = (data.book.books || []).find(x => x.id === bookId && !x.deleted);
+  if (!b) return;
+  openSheet(`<h3>${esc(b.title)}</h3>
+    <div class="sheet-actions" style="flex-direction:column">
+      <button class="btn" id="bkActionHide" type="button">Скрыть с главной</button>
+      <button class="btn danger" id="bkActionDelete" type="button">Удалить книгу</button>
+      <button class="btn" id="bkActionCancel" type="button">Отмена</button>
+    </div>`);
+  $("#bkActionHide").addEventListener("click", () => { closeSheet(); matToggle("bk:" + b.id); });
+  $("#bkActionDelete").addEventListener("click", () => {
+    if (!confirm(`Удалить «${b.title}»?\n\nКнига пропадёт из списка.`)) return;
+    deleteBookById(b.id);
+    closeSheet();
+    render();
+    toast("Книга удалена");
+  });
+  $("#bkActionCancel").addEventListener("click", closeSheet);
+}
+
+function openDoneBookSheet(item) {
+  const range = simpleDoneDateRange(item);
+  const dur = simpleDurationText(item.spanDays);
+  const meta = [item.postponed ? `Отложил · ${item.pct}%` : "Прочитана", range, dur].filter(Boolean).join(" · ");
+  openSheet(`<h3>${esc(item.title)}</h3>
+    ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
+    <div class="sheet-actions" style="flex-direction:column">
+      <button class="btn gold" id="doneReread" type="button">↻ Повторное чтение</button>
+      <button class="btn" id="doneOpenLib" type="button">Страница книги</button>
+      <button class="btn danger" id="doneDelete" type="button">Удалить книгу</button>
+      <button class="btn" id="doneClose" type="button">Закрыть</button>
+    </div>`);
+  $("#doneReread").addEventListener("click", () => {
+    const res = rereadBookCopy(item);
+    closeSheet();
+    if (res.needsSetup) { openSimpleAdd(res.title); return; }
+    if (res.error) { toast(res.error); return; }
+    render();
+    toast("Добавлена в «Читаю»");
+  });
+  $("#doneOpenLib").addEventListener("click", () => {
+    closeSheet();
+    libBook = "bk:" + item.id;
+    settingsOpen = true; settingsView = "library";
+    render();
+    $("#view").scrollTop = 0;
+  });
+  $("#doneDelete").addEventListener("click", () => {
+    if (!confirm(`Удалить «${item.title}»?\n\nКнига пропадёт из списка.`)) return;
+    deleteBookById(item.id);
+    closeSheet();
+    render();
+    toast("Книга удалена");
+  });
+  $("#doneClose").addEventListener("click", closeSheet);
 }
 
 function renderSimpleHome() {
@@ -4739,7 +4879,7 @@ function renderSimpleHome() {
     ${isDone ? simpleFinishedHTML(done) : (items.length ? `<div class="simple-grid">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      return `<button class="simple-tile" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button>`;
+      return `<div class="simple-tile"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
     }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>')}`;
   $("#simpleAdd").addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
@@ -4758,12 +4898,14 @@ function renderSimpleHome() {
     selectedDate = todayStr(); syncPickers(); saveData(); schedulePush();
     openLogSheet();
   }));
+  document.querySelectorAll("[data-simple-more]").forEach(el => el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openBookActionsSheet(el.dataset.simpleMore);
+  }));
   document.querySelectorAll("[data-done-id]").forEach(el => el.addEventListener("click", () => {
     if (el.dataset.doneKind === "shelf") { openShelfSheet(el.dataset.doneId); return; }
-    libBook = "bk:" + el.dataset.doneId;
-    settingsOpen = true; settingsView = "library";
-    render();
-    $("#view").scrollTop = 0;
+    const item = done.find(x => x.kind === "book" && x.id === el.dataset.doneId);
+    if (item) openDoneBookSheet(item);
   }));
 }
 
@@ -4781,11 +4923,11 @@ function simpleBookDraft(title, unit, rawCount) {
   return { book: { id: uid(), title: clean, author: "", volume: "", pages: count, startPage: 0, art: "snow", tone: "sea", chapters: [], updatedAt: now() } };
 }
 
-function openSimpleAdd() {
+function openSimpleAdd(initialTitle = "") {
   if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
   let unit = "pages";
   openSheet(`<h3>Добавить книгу</h3><div class="add-form">
-    <label class="ab-lab">Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название"></label>
+    <label class="ab-lab">Название<input class="note-input" id="simpleTitle" maxlength="120" autocomplete="off" placeholder="Название" value="${esc(initialTitle)}"></label>
     <div class="ab-lab"><span>Отмечать в</span>
       <div class="pick-row" role="radiogroup" aria-label="Единица измерения">
         <button class="pick on" type="button" data-simple-unit="pages" aria-pressed="true"><span class="pk-name">Страницах</span></button>
@@ -16713,13 +16855,14 @@ function openShelfSheet(id) {
     <div class="shelf-sheet">
       ${shelfCoverHTML(a)}
       <h3>${esc(a.title)}</h3>
-      <p class="shelf-meta">${[a.pct != null ? `${a.pct}%` : "", a.days ? `${a.days} ${plural(a.days, "день", "дня", "дней")}` : ""].filter(Boolean).join(" · ")}</p>
+      <p class="shelf-meta">${[a.pct != null ? `${a.pct}%` : "", a.days ? simpleDurationText(a.days) : ""].filter(Boolean).join(" · ")}</p>
       <div class="star-pick" id="starPick">${stars(rating, "st")}</div>
       <textarea class="note-input shelf-review" id="shelfReview" rows="4"
         placeholder="Что осталось после этой вещи? Пара строк для себя">${esc(a.review || "")}</textarea>
     </div>
     <div class="sheet-actions">
       <button class="btn gold" id="shelfSave" type="button">Сохранить</button>
+      <button class="btn" id="shelfReread" type="button">↻ Повторное чтение</button>
       <button class="btn" id="shelfClose" type="button">Закрыть</button>
       <button class="btn danger" id="shelfDel" type="button">Убрать с полки</button>
     </div>`);
@@ -16728,6 +16871,16 @@ function openShelfSheet(id) {
   const bindStars = () => document.querySelectorAll("#starPick .st").forEach(el =>
     el.addEventListener("click", () => { rating = +el.dataset.star; paint(); }));
   bindStars();
+
+  const reread = $("#shelfReread");
+  if (reread) reread.addEventListener("click", () => {
+    const res = rereadBookCopy({ kind: "shelf", id: a.id, srcId: a.srcId || "", title: a.title, author: a.sub || "", pages: Number(a.pages) || 0 });
+    closeSheet();
+    if (res.needsSetup) { openSimpleAdd(res.title); return; }
+    if (res.error) { toast(res.error); return; }
+    render();
+    toast("Добавлена в «Читаю»");
+  });
 
   const del = $("#shelfDel");
   if (del) del.addEventListener("click", () => {
@@ -19146,7 +19299,7 @@ function resetMaterial(kind, id) {
 /* ── Библиотека: все материалы, у каждого своя страница со всем, что известно ── */
 function libraryUI() {
   useMark("библиотека");
-  const books = (data.book.books || []).filter(b => !b.archived);
+  const books = (data.book.books || []).filter(b => !b.archived && !b.deleted);
   if (libBook) {
     const [kind, id] = libBook.split(":");
     if (kind === "bk") {
@@ -19932,7 +20085,7 @@ const SETTINGS_SECTIONS = [
   { id: "library",   icon: "📚", name: "Библиотека",   hint: () => {
       const all = simpleMaterials();
       const shown = all.filter(i => !matHidden(libKey(i))).length;
-      const sh = (data.book.books || []).filter(b => !b.archived && b.done).length
+      const sh = (data.book.books || []).filter(b => !b.archived && !b.deleted && b.done).length
         + shelfItems().filter(a => !a.track || a.track === "book").length;
       const workHint = !all.length ? "пусто" : shown === all.length ? `${all.length} на главной` : `${shown} из ${all.length} на главной`;
       return workHint + (sh ? ` · ${sh} прочитано` : ""); } },

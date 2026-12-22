@@ -4763,29 +4763,49 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('добавление в страницах: сохраняет страницы без unit=%', [pgBook.book.pages, pgBook.book.unit], [320, undefined]);
   ок('добавление в страницах: без страниц отклоняется', !!draft('Бумажная книга', 'pages', '').error, true);
 
-  /* Вкладка «Прочитал»: объединение завершённых книг и полки, даты, длительность и группировка по месяцам. */
+  /* Вкладка «Прочитал»: объединение завершённых книг и полки, даты, длительность, «Отложил», повторное чтение и удаление. */
   const df = sandbox.emptyData();
   df.book.books = [
     { id: 'done1', title: 'Идиот', author: 'Достоевский', pages: 600, done: true, doneAt: '2026-08-21' },
+    { id: 'drop1', title: 'Улисс', author: 'Джойс', pages: 1000, done: true, doneAt: '2026-08-15' },
     { id: 'act1', title: 'Дюна', pages: 640 }
   ];
   df.book.entries = [
     { id: 'fe1', bookId: 'done1', date: '2026-08-03', page: 50 },
-    { id: 'fe2', bookId: 'done1', date: '2026-08-21', page: 600 }
+    { id: 'fe2', bookId: 'done1', date: '2026-08-21', page: 600 },
+    { id: 'fe3', bookId: 'drop1', date: '2026-08-05', page: 350 }
   ];
   df.archive = [
-    { id: 'sh1', track: 'book', title: 'Сто лет одиночества', sub: 'Маркес', startedAt: '2026-07-10', finishedAt: '2026-07-24', days: 15, rating: 5 },
-    { id: 'sh2', track: 'book', title: 'Старая книга без начала', sub: '', startedAt: '2026-06-12', finishedAt: '2026-06-12', days: 0, rating: 0 },
+    { id: 'sh1', track: 'book', title: 'Сто лет одиночества', sub: 'Маркес', pages: 480, pct: 100, startedAt: '2026-07-10', finishedAt: '2026-07-24', days: 15, rating: 5 },
+    { id: 'sh2', track: 'book', title: 'Старая книга без начала', sub: '', pct: 100, startedAt: '2026-06-12', finishedAt: '2026-06-12', days: 0, rating: 0 },
+    { id: 'sh3', track: 'book', title: 'Недочитанная с полки', sub: '', pct: 42, startedAt: '2026-06-01', finishedAt: '2026-06-10', days: 10, rating: 0 },
     { id: 'sh-piano', track: 'piano', title: 'Прелюдия', startedAt: '2026-08-01', finishedAt: '2026-08-15', days: 10 }
   ];
   t.set('data', df);
+  const dur = t.get('simpleDurationText');
+  ок('длительность: 5 дней', dur(5), '5 дней');
+  ок('длительность: 19 дней -> 3 недели', dur(19), '3 недели');
+  ок('длительность: 15 дней -> 2 недели', dur(15), '2 недели');
+  ок('длительность: 62 дня -> 2 месяца', dur(62), '2 месяца');
+  ок('длительность: 370 дней -> 1 год', dur(370), '1 год');
+
   const finished = t.get('simpleFinishedBooks()');
-  ок('прочитал: только книги, сортировка по убыванию даты', finished.map(x => x.title), ['Идиот', 'Сто лет одиночества', 'Старая книга без начала']);
-  ок('прочитал: длительность по датам начала и конца', [finished[0].spanDays, finished[1].spanDays], [19, 15]);
-  ок('прочитал: без даты начала длительность не выдумывается', finished[2].spanDays, 0);
+  ок('прочитал: только книги, сортировка по убыванию даты', finished.map(x => x.title), ['Идиот', 'Улисс', 'Сто лет одиночества', 'Старая книга без начала', 'Недочитанная с полки']);
+  ок('прочитал: <80% помечается как Отложил', finished.map(x => x.postponed), [false, true, false, false, true]);
+  ок('прочитал: длительность по датам начала и конца', [finished[0].spanDays, finished[2].spanDays], [19, 15]);
+  ок('прочитал: без даты начала длительность не выдумывается', finished[3].spanDays, 0);
   const doneHtml = t.get('simpleFinishedHTML(simpleFinishedBooks())');
   ок('прочитал: группировка по месяцам (Август и Июль)', doneHtml.includes('Август 2026') && doneHtml.includes('Июль 2026'), true);
-  ок('прочитал: вынесена длительность в днях', doneHtml.includes('19 дней') && doneHtml.includes('15 дней'), true);
+  ок('прочитал: человеческая длительность (3 недели, 2 недели)', doneHtml.includes('3 недели') && doneHtml.includes('2 недели'), true);
+  ок('прочитал: метка Отложил с процентом', doneHtml.includes('Отложил · 35%') && doneHtml.includes('Отложил · 42%'), true);
+
+  const reread = t.get('rereadBookCopy')(finished[0]);
+  ок('повторное чтение: создаёт новую активную копию в Читаю', !!reread.book && reread.book.id !== 'done1' && reread.book.title === 'Идиот' && reread.book.pages === 600, true);
+  ок('повторное чтение: старая завершённая книга остаётся на месте', t.get('simpleFinishedBooks()').some(x => x.id === 'done1'), true);
+  ок('повторное чтение: книга без страниц просит настроить форму', !!t.get('rereadBookCopy')(finished[3]).needsSetup, true);
+
+  ок('удаление книги: помечает deleted и убирает из Читаю', t.get('deleteBookById')('act1') && !t.get('simpleMaterials()').some(x => x.bookId === 'act1'), true);
+  ок('удаление книги: флаг deleted сохранён для синхронизации', df.book.books.find(x => x.id === 'act1').deleted, true);
 
   t.set('profileId', oldProf); t.set('PROFILES', oldProfs); t.set('data', oldData);
 }
