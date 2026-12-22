@@ -4763,6 +4763,30 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('добавление в страницах: сохраняет страницы без unit=%', [pgBook.book.pages, pgBook.book.unit], [320, undefined]);
   ок('добавление в страницах: без страниц отклоняется', !!draft('Бумажная книга', 'pages', '').error, true);
 
+  /* Вкладка «Прочитал»: объединение завершённых книг и полки, даты, длительность и группировка по месяцам. */
+  const df = sandbox.emptyData();
+  df.book.books = [
+    { id: 'done1', title: 'Идиот', author: 'Достоевский', pages: 600, done: true, doneAt: '2026-08-21' },
+    { id: 'act1', title: 'Дюна', pages: 640 }
+  ];
+  df.book.entries = [
+    { id: 'fe1', bookId: 'done1', date: '2026-08-03', page: 50 },
+    { id: 'fe2', bookId: 'done1', date: '2026-08-21', page: 600 }
+  ];
+  df.archive = [
+    { id: 'sh1', track: 'book', title: 'Сто лет одиночества', sub: 'Маркес', startedAt: '2026-07-10', finishedAt: '2026-07-24', days: 15, rating: 5 },
+    { id: 'sh2', track: 'book', title: 'Старая книга без начала', sub: '', startedAt: '2026-06-12', finishedAt: '2026-06-12', days: 0, rating: 0 },
+    { id: 'sh-piano', track: 'piano', title: 'Прелюдия', startedAt: '2026-08-01', finishedAt: '2026-08-15', days: 10 }
+  ];
+  t.set('data', df);
+  const finished = t.get('simpleFinishedBooks()');
+  ок('прочитал: только книги, сортировка по убыванию даты', finished.map(x => x.title), ['Идиот', 'Сто лет одиночества', 'Старая книга без начала']);
+  ок('прочитал: длительность по датам начала и конца', [finished[0].spanDays, finished[1].spanDays], [19, 15]);
+  ок('прочитал: без даты начала длительность не выдумывается', finished[2].spanDays, 0);
+  const doneHtml = t.get('simpleFinishedHTML(simpleFinishedBooks())');
+  ок('прочитал: группировка по месяцам (Август и Июль)', doneHtml.includes('Август 2026') && doneHtml.includes('Июль 2026'), true);
+  ок('прочитал: вынесена длительность в днях', doneHtml.includes('19 дней') && doneHtml.includes('15 дней'), true);
+
   t.set('profileId', oldProf); t.set('PROFILES', oldProfs); t.set('data', oldData);
 }
 

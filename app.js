@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 626";
+const APP_VERSION = "Кэйко 627";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -54,6 +54,7 @@ let online = navigator.onLine !== false;   // офлайн — не ошибка
 let editingThought = null; // момент, который сейчас правим
 let pendingMedia = null;   // вложение, которое уедет вместе с моментом
 let settingsOpen = false, settingsView = null;   // настройки — отдельный экран
+let homeBooksTab = "active";                     // active (Читаю) | done (Прочитал)
 let notesFocus = false;    // ставить ли курсор в поле мысли при следующем рендере
 let notesFilter = "all";   // all | liked — что показываем в ленте мыслей
 let shuffleThought = null; // id мысли, вытянутой наугад: лента сворачивается до неё одной
@@ -4648,15 +4649,107 @@ function simpleRingHTML(pct) {
   </span>`;
 }
 
+function simpleFinishedBooks() {
+  const out = [];
+  const seen = new Set();
+  const iso = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? String(d) : "";
+  const calcSpan = (start, end, fallbackDays, allowSameDay) => {
+    if (start && end && start < end) return daysBetween(start, end) + 1;
+    if (start && end && start === end) return (fallbackDays > 0 || allowSameDay) ? 1 : 0;
+    return fallbackDays > 0 ? Math.round(fallbackDays) : 0;
+  };
+  for (const b of (data.book.books || []).filter(x => !x.archived && x.done)) {
+    const dates = bookEntriesOf(b.id).map(e => iso(e.date)).filter(Boolean).sort();
+    const startedAt = dates[0] || "";
+    const finishedAt = iso(b.doneAt) || dates[dates.length - 1] || startedAt;
+    const spanDays = calcSpan(startedAt, finishedAt, new Set(dates).size, dates.length > 0);
+    seen.add(b.id);
+    out.push({
+      kind: "book", id: b.id, title: b.title || "Книга", author: b.author || "",
+      startedAt, finishedAt, spanDays, rating: 0, review: ""
+    });
+  }
+  for (const a of shelfItems().filter(x => !x.track || x.track === "book")) {
+    if (a.srcId && seen.has(a.srcId)) continue;
+    const startedAt = iso(a.startedAt), finishedAt = iso(a.finishedAt) || startedAt;
+    const spanDays = calcSpan(startedAt, finishedAt, Number(a.days) || 0, false);
+    out.push({
+      kind: "shelf", id: a.id, title: a.title || "Книга", author: a.sub || "",
+      startedAt, finishedAt, spanDays, rating: Number(a.rating) || 0, review: a.review || ""
+    });
+  }
+  return out.sort((a, b) => (b.finishedAt || b.startedAt || "").localeCompare(a.finishedAt || a.startedAt || ""));
+}
+
+function simpleDoneDateRange(item) {
+  const fmtShort = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
+  const fmtYear = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
+  const s = item.startedAt, e = item.finishedAt;
+  if (!s && !e) return "";
+  const sameYear = s && e && s.slice(0, 4) === e.slice(0, 4);
+  const f = (d, withYear) => (withYear ? fmtYear : fmtShort).format(fromStr(d)).replace(" г.", "");
+  if (s && e && s !== e) return `${f(s, !sameYear)} — ${f(e, !sameYear)}`;
+  return f(e || s, false);
+}
+
+function simpleFinishedHTML(list) {
+  if (!list.length) return '<p class="empty-note">Прочитанных книг пока нет. Добавь книгу или отметь завершение при чтении.</p>';
+  const fmtMonth = new Intl.DateTimeFormat("ru", { month: "long", year: "numeric" });
+  const groups = [];
+  const byKey = new Map();
+  for (const item of list) {
+    const d = item.finishedAt || item.startedAt || "";
+    const key = d ? d.slice(0, 7) : "none";
+    if (!byKey.has(key)) {
+      let label = "Без даты";
+      if (d) {
+        const raw = fmtMonth.format(fromStr(key + "-01")).replace(" г.", "");
+        label = raw.charAt(0).toUpperCase() + raw.slice(1);
+      }
+      const g = { key, label, items: [] };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    byKey.get(key).items.push(item);
+  }
+  return `<div class="simple-done">${groups.map(g => `
+    <section class="simple-done-group">
+      <h2 class="simple-done-month">${esc(g.label)}</h2>
+      <div class="simple-done-list">${g.items.map(item => {
+        const range = simpleDoneDateRange(item);
+        const dur = item.spanDays > 0 ? `${item.spanDays} ${plural(item.spanDays, "день", "дня", "дней")}` : "";
+        const subParts = [range, item.author, item.rating ? "★".repeat(item.rating) : ""].filter(Boolean);
+        return `<button class="simple-done-card" type="button" data-done-kind="${item.kind}" data-done-id="${esc(item.id)}">
+          <div class="simple-done-head"><b>${esc(item.title)}</b>${dur ? `<span class="simple-done-days">${esc(dur)}</span>` : ""}</div>
+          ${subParts.length ? `<div class="simple-done-meta">${subParts.map(x => `<span>${esc(x)}</span>`).join(" · ")}</div>` : ""}
+        </button>`;
+      }).join("")}</div>
+    </section>`).join("")}</div>`;
+}
+
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
+  const done = simpleFinishedBooks();
+  const isDone = homeBooksTab === "done";
   $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
-    ${items.length ? `<div class="simple-grid">${items.map((item, i) => {
+    <div class="simple-tabs" role="tablist" aria-label="Раздел книг">
+      <button class="simple-tab${!isDone ? " on" : ""}" type="button" role="tab" aria-selected="${!isDone}" data-books-tab="active">Читаю${items.length ? ` <span>${items.length}</span>` : ""}</button>
+      <button class="simple-tab${isDone ? " on" : ""}" type="button" role="tab" aria-selected="${isDone}" data-books-tab="done">Прочитал${done.length ? ` <span>${done.length}</span>` : ""}</button>
+    </div>
+    ${isDone ? simpleFinishedHTML(done) : (items.length ? `<div class="simple-grid">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
       return `<button class="simple-tile" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button>`;
-    }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
-  $("#simpleAdd").addEventListener("click", openSimpleAdd);
+    }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>')}`;
+  $("#simpleAdd").addEventListener("click", () => {
+    if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
+    if (isDone) openAddBookSheet(); else openSimpleAdd();
+  });
+  document.querySelectorAll("[data-books-tab]").forEach(btn => btn.addEventListener("click", () => {
+    homeBooksTab = btn.dataset.booksTab;
+    renderSimpleHome();
+    $("#view").scrollTop = 0;
+  }));
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
     const item = items[Number(el.dataset.simpleItem)];
@@ -4664,6 +4757,13 @@ function renderSimpleHome() {
     data.book.activeBook = item.bookId;
     selectedDate = todayStr(); syncPickers(); saveData(); schedulePush();
     openLogSheet();
+  }));
+  document.querySelectorAll("[data-done-id]").forEach(el => el.addEventListener("click", () => {
+    if (el.dataset.doneKind === "shelf") { openShelfSheet(el.dataset.doneId); return; }
+    libBook = "bk:" + el.dataset.doneId;
+    settingsOpen = true; settingsView = "library";
+    render();
+    $("#view").scrollTop = 0;
   }));
 }
 
@@ -4709,6 +4809,7 @@ function openSimpleAdd() {
     if (res.error) { toast(res.error); return; }
     data.book.books.push(res.book);
     data.book.activeBook = res.book.id; data.active = "book";
+    homeBooksTab = "active";
     saveData(); schedulePush(); closeSheet(); render();
   });
 }
@@ -16612,7 +16713,7 @@ function openShelfSheet(id) {
     <div class="shelf-sheet">
       ${shelfCoverHTML(a)}
       <h3>${esc(a.title)}</h3>
-      <p class="shelf-meta">${a.pct}%${a.days ? ` · ${a.days} ${plural(a.days, "день", "дня", "дней")}` : ""}</p>
+      <p class="shelf-meta">${[a.pct != null ? `${a.pct}%` : "", a.days ? `${a.days} ${plural(a.days, "день", "дня", "дней")}` : ""].filter(Boolean).join(" · ")}</p>
       <div class="star-pick" id="starPick">${stars(rating, "st")}</div>
       <textarea class="note-input shelf-review" id="shelfReview" rows="4"
         placeholder="Что осталось после этой вещи? Пара строк для себя">${esc(a.review || "")}</textarea>
@@ -16643,7 +16744,7 @@ function openShelfSheet(id) {
     a.updatedAt = now();
     saveData(); schedulePush();
     closeSheet();
-    if (tab === "ach") render();
+    render();
     toast("Записано на полку");
   });
   $("#shelfClose").addEventListener("click", closeSheet);
