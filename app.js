@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 628";
+const APP_VERSION = "Кэйко 629";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -54,7 +54,6 @@ let online = navigator.onLine !== false;   // офлайн — не ошибка
 let editingThought = null; // момент, который сейчас правим
 let pendingMedia = null;   // вложение, которое уедет вместе с моментом
 let settingsOpen = false, settingsView = null;   // настройки — отдельный экран
-let homeBooksTab = "active";                     // active (Читаю) | done (Прочитал)
 let notesFocus = false;    // ставить ли курсор в поле мысли при следующем рендере
 let notesFilter = "all";   // all | liked — что показываем в ленте мыслей
 let shuffleThought = null; // id мысли, вытянутой наугад: лента сворачивается до неё одной
@@ -4720,7 +4719,6 @@ function rereadBookCopy(source) {
   data.book.books.push(copy);
   data.book.activeBook = copy.id;
   data.active = "book";
-  homeBooksTab = "active";
   saveData(); schedulePush();
   return { book: copy };
 }
@@ -4869,27 +4867,13 @@ function openDoneBookSheet(item) {
 
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
-  const done = simpleFinishedBooks();
-  const isDone = homeBooksTab === "done";
-  $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
-    <div class="simple-tabs" role="tablist" aria-label="Раздел книг">
-      <button class="simple-tab${!isDone ? " on" : ""}" type="button" role="tab" aria-selected="${!isDone}" data-books-tab="active">Читаю${items.length ? ` <span>${items.length}</span>` : ""}</button>
-      <button class="simple-tab${isDone ? " on" : ""}" type="button" role="tab" aria-selected="${isDone}" data-books-tab="done">Прочитал${done.length ? ` <span>${done.length}</span>` : ""}</button>
-    </div>
-    ${isDone ? simpleFinishedHTML(done) : (items.length ? `<div class="simple-grid">${items.map((item, i) => {
+  $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить книгу</button></div>
+    ${items.length ? `<div class="simple-grid${items.length === 1 ? " one" : ""}">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
       return `<div class="simple-tile"><button class="simple-tile-main" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b></span></button><button class="simple-tile-more" type="button" data-simple-more="${esc(item.bookId)}" aria-label="Действия с книгой">⋯</button></div>`;
-    }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>')}`;
-  $("#simpleAdd").addEventListener("click", () => {
-    if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
-    if (isDone) openAddBookSheet(); else openSimpleAdd();
-  });
-  document.querySelectorAll("[data-books-tab]").forEach(btn => btn.addEventListener("click", () => {
-    homeBooksTab = btn.dataset.booksTab;
-    renderSimpleHome();
-    $("#view").scrollTop = 0;
-  }));
+    }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
+  $("#simpleAdd").addEventListener("click", openSimpleAdd);
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
     const item = items[Number(el.dataset.simpleItem)];
@@ -4901,11 +4885,6 @@ function renderSimpleHome() {
   document.querySelectorAll("[data-simple-more]").forEach(el => el.addEventListener("click", (e) => {
     e.stopPropagation();
     openBookActionsSheet(el.dataset.simpleMore);
-  }));
-  document.querySelectorAll("[data-done-id]").forEach(el => el.addEventListener("click", () => {
-    if (el.dataset.doneKind === "shelf") { openShelfSheet(el.dataset.doneId); return; }
-    const item = done.find(x => x.kind === "book" && x.id === el.dataset.doneId);
-    if (item) openDoneBookSheet(item);
   }));
 }
 
@@ -4951,7 +4930,6 @@ function openSimpleAdd(initialTitle = "") {
     if (res.error) { toast(res.error); return; }
     data.book.books.push(res.book);
     data.book.activeBook = res.book.id; data.active = "book";
-    homeBooksTab = "active";
     saveData(); schedulePush(); closeSheet(); render();
   });
 }

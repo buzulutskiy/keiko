@@ -4703,6 +4703,9 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   ок('главная: заголовок Мои книги', src.includes('<h1>Мои книги</h1>'), true);
   ок('главная: нет заголовка Мои материалы', src.includes('<h1>Мои материалы</h1>'), false);
   ок('главная: блок недельной статистики убран с главной', src.includes('${simpleWeekHTML()}'), false);
+  ок('главная: нет вкладок Читаю/Прочитал на главной', src.includes('data-books-tab'), false);
+  ок('главная: кнопка Добавить книгу', src.includes('＋ Добавить книгу'), true);
+  ок('главная: одна книга занимает всю ширину', src.includes('simple-grid${items.length === 1 ? " one" : ""}'), true);
   ок('главная: круглый прогресс-бар для книг', t.get('simpleRingHTML(25)').includes('simple-ring-fg'), true);
   ок('главная: при 0% дуга не рисует точку', t.get('simpleRingHTML(0)').includes('simple-ring-fg zero'), true);
   ок('добавление: заголовок Добавить книгу', src.includes('<h3>Добавить книгу</h3>'), true);
