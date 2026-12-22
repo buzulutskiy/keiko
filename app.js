@@ -23,7 +23,7 @@ const GIST_FILE = "prokachka.json";                // общий файл пер
    касании. Теперь пишется только своё. Общий файл остаётся нетронутым: из него
    читают, пока не переехали, и он же годится как замороженная копия. */
 const PROF_FILE = (id) => "keiko-" + id + ".json";
-const APP_VERSION = "Кэйко 624";
+const APP_VERSION = "Кэйко 625";
 
 const DEFAULT_PIECES = [];
 // Курс пастели — данные из pastel-course-viewer
@@ -4635,19 +4635,28 @@ function openSimpleDay(date) {
   $("#simpleDayClose").addEventListener("click", closeSheet);
 }
 
+function simpleRingHTML(pct) {
+  const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  const r = 36, c = +(2 * Math.PI * r).toFixed(2);
+  const off = +(c * (1 - p / 100)).toFixed(2);
+  return `<span class="simple-ring" aria-hidden="true">
+    <svg class="simple-ring-svg" viewBox="0 0 88 88">
+      <circle class="simple-ring-bg" cx="44" cy="44" r="${r}"></circle>
+      <circle class="simple-ring-fg${p > 0 ? "" : " zero"}" cx="44" cy="44" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"></circle>
+    </svg>
+    <span class="simple-ring-val">${p}<small>%</small></span>
+  </span>`;
+}
+
 function renderSimpleHome() {
   const items = simpleMaterials().filter(item => !matHidden(libKey(item)));
-  $("#view").innerHTML = `${simpleWeekHTML()}<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
-    <div class="simple-list">${items.length ? items.map((item, i) => {
+  $("#view").innerHTML = `<div class="simple-top"><h1>Мои книги</h1><button class="simple-add" id="simpleAdd" type="button">＋ Добавить</button></div>
+    ${items.length ? `<div class="simple-grid">${items.map((item, i) => {
       const m = withMaterial(item, currentMaterial);
-      const obj = item.book;
-      const cover = coverSrc(item.bookId, obj.cover || "");
       const pct = Math.max(0, Math.min(100, Math.round(Number(m.pct) || 0)));
-      const info = m.sub ? `${esc(m.sub)} · ${pct}%` : `${pct}%`;
-      return `<button class="simple-card" type="button" data-simple-item="${i}"><span class="simple-cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<span aria-hidden="true">${m.icon}</span>`}</span><span class="simple-info"><b>${esc(m.title)}</b><small>${info}</small><span class="simple-track"><i style="width:${pct}%"></i></span></span><span aria-hidden="true">›</span></button>`;
-    }).join("") : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}</div>`;
+      return `<button class="simple-tile" type="button" data-simple-item="${i}">${simpleRingHTML(pct)}<span class="simple-tile-info"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ""}</span></button>`;
+    }).join("")}</div>` : '<p class="empty-note">Пока нет книг на главной. Добавь книгу или включи её в Библиотеке.</p>'}`;
   $("#simpleAdd").addEventListener("click", openSimpleAdd);
-  document.querySelectorAll("[data-simple-day]").forEach(el => el.addEventListener("click", () => openSimpleDay(el.dataset.simpleDay)));
   document.querySelectorAll("[data-simple-item]").forEach(el => el.addEventListener("click", () => {
     if (!gistReady()) { toast("Сначала подключи синхронизацию"); openSettingsSheet(); return; }
     const item = items[Number(el.dataset.simpleItem)];
@@ -19818,7 +19827,6 @@ function bindBackupUI() {
 const SETTINGS_SECTIONS = [
   { id: "profile",   icon: "👤", name: "Профиль",       hint: () => profile().name },
   { id: "sync",      icon: "🔄", name: "Синхронизация", hint: () => (cfg.token && cfg.gistId) ? "подключена" : "не подключена" },
-  { id: "goal",      icon: "🎯", name: "Цель на неделю", hint: () => `${data.weekGoal} ${plural(data.weekGoal, "день", "дня", "дней")}` },
   { id: "library",   icon: "📚", name: "Библиотека",   hint: () => {
       const all = simpleMaterials();
       const shown = all.filter(i => !matHidden(libKey(i))).length;

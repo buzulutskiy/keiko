@@ -4697,10 +4697,14 @@ const coverStorageCheck=t.get('coverSaveBlob')('cover-storage-test',new Blob(['i
   const sections = t.get('SETTINGS_SECTIONS.map(s => s.id)');
   ок('настройки: рандомайзер чтения убран', sections.includes('reading'), false);
   ок('настройки: атмосфера убрана', sections.includes('look'), false);
+  ок('настройки: цель на неделю убрана вместе со статистикой', sections.includes('goal'), false);
 
   const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ок('главная: заголовок Мои книги', src.includes('<h1>Мои книги</h1>'), true);
   ок('главная: нет заголовка Мои материалы', src.includes('<h1>Мои материалы</h1>'), false);
+  ок('главная: блок недельной статистики убран с главной', src.includes('${simpleWeekHTML()}'), false);
+  ок('главная: круглый прогресс-бар для книг', t.get('simpleRingHTML(25)').includes('simple-ring-fg'), true);
+  ок('главная: при 0% дуга не рисует точку', t.get('simpleRingHTML(0)').includes('simple-ring-fg zero'), true);
   ок('добавление: заголовок Добавить книгу', src.includes('<h3>Добавить книгу</h3>'), true);
   ок('добавление: нет выбора типа материала', src.includes('id="simpleType"'), false);
   ок('настройки: нет переключателя минимализма', src.includes('id="simpleMode"'), false);
